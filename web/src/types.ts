@@ -1,4 +1,4 @@
-// Shapes returned by the C++ engine (see engine/src/*.cpp). Only the fields the
+// Shapes returned by the C engine (see engine/src/*.c). Only the fields the
 // UI reads are typed; everything comes straight from the engine's JSON.
 
 export type Status = 'normal' | 'compromised' | 'isolated';

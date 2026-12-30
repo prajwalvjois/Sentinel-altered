@@ -1,6 +1,6 @@
 # SENTINEL - Research Brief
 
-Background research for SENTINEL, a C++ attack-path analysis engine (graph + BFS/DFS/Dijkstra + heap/hash/AVL/trie).
+Background research for SENTINEL, a C attack-path analysis engine (graph + BFS/DFS/Dijkstra + heap/hash/AVL/trie).
 Compiled 2026-12-05. Vendor claims are marked as such. CVE scores were checked against the NVD CVE API (v2.0).
 
 ---

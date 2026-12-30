@@ -1,6 +1,6 @@
 # Demonstration guide (about 10 minutes)
 
-Start Sentinel with `node server/index.mjs` and open http://localhost:8787. Use the scenario selector in the top bar to switch scenarios; each load rebuilds the same network from the fixed seed.
+Start Sentinel with `engine/build/sentinel_engine --serve` and open http://localhost:8787. Use the scenario selector in the top bar to switch scenarios; each load rebuilds the same network from the fixed seed.
 
 ## 1. Command centre (1 min)
 

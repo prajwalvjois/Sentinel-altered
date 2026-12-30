@@ -44,7 +44,7 @@ export function LabPage() {
   return (
     <div className="px-5 py-8 lg:px-10 lg:py-10 space-y-8 max-w-[1440px]">
       <PageHeader context="DSA laboratory" title="The structures behind every finding.">
-        The same C++ structures that power the investigation, exposed one at a time. Sandboxes are separate from the live network, so experiments here never change the analysis.
+        The same C structures that power the investigation, exposed one at a time. Sandboxes are separate from the live network, so experiments here never change the analysis.
       </PageHeader>
       <div className="overflow-x-auto"><Segmented value={tab} onChange={setTab} options={TABS} /></div>
       {tab === 'graph' && <GraphLab />}
@@ -321,7 +321,7 @@ function AvlLab() {
           <Explain>
             <p>A binary search tree that keeps |height(left) − height(right)| ≤ 1 at every node, so height stays O(log n). After an insert or delete, the first unbalanced ancestor is fixed by one of four cases:</p>
             <p><b className="text-fg">LL</b> right rotation, <b className="text-fg">RR</b> left rotation, <b className="text-fg">LR</b> left then right, <b className="text-fg">RL</b> right then left.</p>
-            <p>In Sentinel the same template indexes device risk and CVSS severity, so the most dangerous items come first in an in-order walk.</p>
+            <p>In Sentinel the same tree code indexes device risk and CVSS severity, so the most dangerous items come first in an in-order walk.</p>
           </Explain>
           <div className="flex gap-2">
             <input className={`${inputCls} w-24`} value={key} onChange={(e) => setKey(e.target.value)} aria-label="Key" />
@@ -507,7 +507,7 @@ function BenchLab() {
     <div className="space-y-5">
       <Panel>
         <div className="flex flex-wrap items-center gap-3">
-          <Explain><p>Times each custom structure against its C++ standard-library counterpart on the same deterministic inputs (fixed seed 42). The goal is not to beat the library; it is to show the implementations have the expected complexity and sensible constants.</p></Explain>
+          <Explain><p>Times each custom structure against a plain C-library approach (qsort, bsearch or a linear scan) on the same deterministic inputs (fixed seed 42). Sorting once can win when the data never changes; the custom structures also support cheap updates. The goal is to show the implementations have the expected complexity and sensible constants.</p></Explain>
           <div className="flex gap-2 items-center ml-auto">
             <Select value={n} onChange={setN} className="w-[130px]">{['5000', '20000', '100000'].map((v) => <option key={v} value={v}>n = {Number(v).toLocaleString()}</option>)}</Select>
             <Button tone="primary" onClick={runBench} disabled={busy}><Play className="size-4" />{busy ? 'Running' : 'Run benchmark'}</Button>
@@ -516,7 +516,7 @@ function BenchLab() {
         {err && <div className="mt-3"><ErrorNote>{err}</ErrorNote></div>}
       </Panel>
       {!data && !busy && <div className="text-fg-3 text-[13px]">Choose a size and run the benchmark. It takes about a second.</div>}
-      {busy && <Spinner label="Benchmarking in the C++ engine" />}
+      {busy && <Spinner label="Benchmarking in the C engine" />}
       {data && (
         <div className="grid lg:grid-cols-2 gap-5">
           {groups.map((g) => {

@@ -1,4 +1,4 @@
-// "Ask Sentinel": a deterministic, rule-based assistant implemented in the C++
+// "Ask Sentinel": a deterministic, rule-based assistant implemented in the C
 // engine. It answers only by calling graph analyses; it never invents findings.
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';

@@ -1,13 +1,13 @@
 # API reference
 
-Every command goes through the bridge as `POST /api/<command>` with a JSON body of arguments (or `GET` with query parameters). Responses:
+Every command is available as `POST /api/<command>` with a JSON body of arguments (or `GET` with query parameters). Responses:
 
 ```json
 { "ok": true,  "result": { ... }, "micros": 812 }
 { "ok": false, "error": "no device matches 'X'" }
 ```
 
-`micros` is the time the engine spent on the command. `GET /api/health` pings the engine. Device arguments accept a device ID, IP address or hostname; all three are resolved through the hash indexes.
+`micros` is the time the engine spent on the command. `GET /api/health` pings the engine. Failed commands return HTTP 400 and unknown ones 404. Device arguments accept a device ID, IP address or hostname; all three are resolved through the hash indexes.
 
 ## Scenarios and topology
 
@@ -68,7 +68,7 @@ Every command goes through the bridge as `POST /api/<command>` with a JSON body 
 | `labHeap` | `op`: `reset`, `push` (`key`), `pop`, `update` (`handle`, `key`), `remove` (`handle`), `build` (`keys`) |
 | `labTrie` | `op`: `reset`, `insert`, `erase` (`word`), `search` (`word` as the prefix) |
 | `labMatrix` | – (list vs matrix memory and BFS work, Floyd–Warshall matrix) |
-| `benchmark` | `n` (1,000 to 200,000) |
+| `benchmark` | `n` (1,000 to 200,000); compares each structure with a plain C-library approach (`qsort`, `bsearch`, linear scan) |
 | `complexity` | – |
 
 ## Engine protocol (stdin/stdout)

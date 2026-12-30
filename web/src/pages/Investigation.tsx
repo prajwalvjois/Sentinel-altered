@@ -77,7 +77,7 @@ export function InvestigationPage() {
           </Button>
         </>
       }>
-        Choose the devices to treat as compromised, then run the pipeline. Each stage below is a real data-structure operation in the C++ engine, and its counts come from that run.
+        Choose the devices to treat as compromised, then run the pipeline. Each stage below is a real data-structure operation in the C engine, and its counts come from that run.
       </PageHeader>
 
       <div className="flex flex-wrap items-center gap-2 text-[13px]">

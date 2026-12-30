@@ -137,7 +137,7 @@ function Shell() {
               <h1 className="display text-[28px]">The analysis engine is not answering</h1>
               <ErrorNote>{error}</ErrorNote>
               <div className="text-fg-2 text-[13.5px]">
-                Start the API bridge with <span className="mono text-fg">npm start</span> inside <span className="mono text-fg">server/</span> after building the engine with <span className="mono text-fg">python engine/build.py</span>.
+                Build the backend with <span className="mono text-fg">python engine/build.py</span> (or <span className="mono text-fg">engine\build.cmd</span> on Windows), then start it with <span className="mono text-fg">engine/build/sentinel_engine --serve</span>.
               </div>
               <Button tone="primary" onClick={refresh}>Retry connection</Button>
             </div>

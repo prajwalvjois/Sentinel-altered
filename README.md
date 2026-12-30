@@ -4,13 +4,12 @@
 
 ### Intelligent Cyberattack Investigation Engine
 
-**A C++ data-structures-and-algorithms engine for network topology analysis, attack-path discovery, vulnerability prioritisation and what-if security simulation.**
+**A pure C data-structures-and-algorithms engine for network topology analysis, attack-path discovery, vulnerability prioritisation and what-if security simulation.**
 
-![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
+![C11](https://img.shields.io/badge/C-11-A8B9CC?logo=c&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Tests](https://img.shields.io/badge/unit%20checks-1%2C473%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-48%20passing-2ea44f)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
@@ -28,7 +27,7 @@ Sentinel models an organisation's network as a **weighted directed graph**. You 
 
 It does not just list alerts. It explains the relationships behind them: every path, score and recommendation can be traced to a formula and to a measured change in the graph.
 
-Every data structure (graph, queues, stacks, heap, hash tables, AVL tree, trie, linked lists, matrix) is **implemented from scratch in C++17**. The web interface only renders what the engine computes.
+Every data structure (graph, queues, stacks, heap, hash tables, AVL tree, trie, linked lists, matrix) is **implemented from scratch in pure C (C11)**, and so is the web server. The web interface only renders what the engine computes.
 
 > [!NOTE]
 > All data is a deterministic **synthetic** network ("Northwind Logistics": 45 devices, 152 connections, 8 segments). CVE identifiers and CVSS v3.x scores are real (from NVD), but their placement on devices is simulated. Reachable systems are *potential* attacker movement, never observed intrusions.
@@ -76,10 +75,8 @@ flowchart LR
     subgraph WEB["Web UI - web/"]
         UI["React 19 + TypeScript<br/>Vite, Tailwind CSS v4<br/>custom SVG network canvas"]
     end
-    subgraph BRIDGE["Node bridge - server/"]
-        HTTP["HTTP server on port 8787<br/>command allow-list<br/>static files, crash restart<br/>zero npm dependencies"]
-    end
-    subgraph ENG["C++17 engine - engine/"]
+    subgraph ENG["One C program - engine/"]
+        HTTP["HTTP server on port 8787<br/>command allow-list, request limits<br/>static files, no libraries"]
         CORE["Engine state and dispatcher<br/>about 40 commands"]
         DSA["Custom DSA library<br/>graph, heap, hash, AVL, trie, lists"]
         DATA["Seeded dataset<br/>scenarios A, B, C"]
@@ -87,13 +84,12 @@ flowchart LR
         CORE --> DATA
     end
     UI -->|"POST /api/command (JSON)"| HTTP
-    HTTP -->|"one JSON line on stdin"| CORE
-    CORE -->|"one JSON line on stdout"| HTTP
+    HTTP -->|"function call"| CORE
     HTTP -->|"JSON result and timing"| UI
 ```
 
-- **C++ owns all state.** The UI never computes a finding; it renders engine answers.
-- **One process, JSON lines.** Simpler and easier to explain than a C++ HTTP server or microservices.
+- **The C engine owns all state.** The UI never computes a finding; it renders engine answers.
+- **One program, one thread.** The server handles all connections in a single `poll()` loop and calls the engine directly, so commands never overlap and no locks are needed.
 - **Deterministic.** SplitMix64 with a fixed seed, heap ties broken by ID, edge lists kept in insertion order. Two runs give byte-identical output, and a unit test checks this.
 
 ### The investigation pipeline
@@ -117,18 +113,17 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · API reference: [docs/AP
 
 | Layer | Technology |
 |---|---|
-| Analysis engine | **C++17**, no external libraries (STL used only for auxiliary storage) |
-| Build | `engine/build.py` (auto-detects g++, clang++ or Zig's clang), `CMakeLists.txt` |
-| Bridge | **Node.js 20+**, built-in `http` and `child_process` only |
+| Backend (engine and web server) | **C11**, only the C standard library and the operating system's sockets |
+| Build | `engine/build.cmd` (Windows), `engine/build.py` or `CMakeLists.txt`; gcc, clang or Zig's C compiler |
 | Frontend | **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, Framer Motion, Lucide icons |
 | Fonts | Archivo (variable), JetBrains Mono (self-hosted via Fontsource) |
-| Tests | Custom C++ test harness (41 suites, 1,473 checks) + Node HTTP integration test |
+| Tests | Custom C test harness: 48 tests, over 1,000 checks, covering the structures, the engine, the HTTP server and memory leaks |
 
 ---
 
 ## 🧮 DSA concepts and their applications
 
-| Structure (custom C++) | Used for in Sentinel |
+| Structure (custom C) | Used for in Sentinel |
 |---|---|
 | **Graph** (adjacency list, linked edge lists) | The network itself; every attack-path algorithm; transpose for reverse reachability |
 | **BFS** (circular queue) | Blast radius, hop layers, fewest-hop paths, "who can reach this asset?" |
@@ -169,11 +164,11 @@ Full explanations, invariants and proofs: [docs/DSA.md](docs/DSA.md). Domain res
 
 | Tool | Version | Notes |
 |---|---|---|
-| **Node.js** | 20 or newer | runs the bridge and builds the UI |
-| **Python** | 3.9 or newer | runs the engine build script |
-| **C++17 compiler** | g++ 9+, clang++ 10+ or MSVC via CMake | see below if you have none |
+| **C11 compiler** | gcc or clang | see below if you have none |
+| **Node.js** | 20 or newer | only to build the web UI; not needed to run Sentinel |
+| **Python** | 3.9 or newer | optional: only for `engine/build.py` |
 
-No C++ compiler? Install Zig's portable clang toolchain into a virtual environment; `engine/build.py` detects it automatically:
+No C compiler? Install Zig's portable clang toolchain into a virtual environment; the build scripts detect it automatically:
 
 ```bash
 python -m venv .venv
@@ -189,8 +184,9 @@ python -m venv .venv
 git clone https://github.com/shivamrana112/Sentinel.git
 cd Sentinel
 
-# 1. Build the C++ engine and run its unit tests
-python engine/build.py --test
+# 1. Build the C backend and run its tests
+python engine/build.py --test      # any system
+engine\build.cmd test              # Windows, without Python
 
 # 2. Install and build the web UI
 npm --prefix web install
@@ -204,36 +200,37 @@ Or, with CMake: `cmake -S engine -B engine/build && cmake --build engine/build`.
 ## ▶️ Running locally
 
 ```bash
-node server/index.mjs
+engine/build/sentinel_engine --serve          # Windows: engine\build\sentinel_engine --serve
 ```
 
-Open **http://localhost:8787**. That is the whole app: the bridge serves the built UI and starts the engine.
+Open **http://localhost:8787**. That is the whole app: one C program serves the built UI and answers its requests. Stop it with Ctrl+C.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `PORT` | `8787` | HTTP port |
+| `PORT` | `8787` | HTTP port (or give it on the command line: `--serve 9000`) |
 | `HOST` | `127.0.0.1` | bind address (local only by default) |
-| `SENTINEL_ENGINE` | `engine/build/sentinel_engine[.exe]` | path to the engine binary |
 
 See [`.env.example`](.env.example). Sentinel needs **no API keys or secrets**.
 
-**UI development with hot reload:** keep `node server/index.mjs` running and start `npm --prefix web run dev` (Vite on :5173 proxies `/api` to :8787).
+**UI development with hot reload:** keep the server running and start `npm --prefix web run dev` (Vite on :5173 proxies `/api` to :8787).
 
 **Terminal demo without the UI:** `engine/build/sentinel_engine --demo`.
+
+**Scripting:** without options the program reads one JSON command per line from standard input and writes one JSON reply per line: `{"id": 1, "cmd": "investigate"}`.
 
 ---
 
 ## 🧪 Testing
 
 ```bash
-python engine/build.py --test     # 41 unit-test suites, 1,473 checks
-node server/smoke-test.mjs        # HTTP integration test of all three scenarios
-npm test                          # both of the above
+python engine/build.py --test             # build, then run all 48 tests
+engine\build.cmd test                     # the same on Windows, without Python
+python engine/build.py --debug --test     # with undefined-behaviour checks
 ```
 
-The unit tests cover: empty and disconnected graphs, duplicate devices, forced hash collisions, tombstones, a full open-addressing table, resizing, all four AVL rotations and two-child deletion, AVL height bounds after 2,000 random operations, empty heaps, decrease-key, missing trie prefixes, unreachable destinations, equal path costs, dynamic graph updates, deterministic output, and undo restoring state exactly.
+The tests cover: empty and disconnected graphs, duplicate devices, forced hash collisions, tombstones, a full open-addressing table, resizing, all four AVL rotations and two-child deletion, AVL height bounds after 2,000 random operations, empty heaps, decrease-key, missing trie prefixes, unreachable destinations, equal path costs, dynamic graph updates, deterministic output, undo restoring state exactly, malformed JSON, and the HTTP server over real sockets (all three scenarios, bad requests, split and parallel requests, path traversal). Every test also checks that all memory was freed.
 
-> On Windows, stop the running server before rebuilding: the linker cannot overwrite an engine binary that is in use.
+> On Windows, stop the running server before rebuilding: the linker cannot overwrite a program that is in use.
 
 ---
 
@@ -243,7 +240,7 @@ The unit tests cover: empty and disconnected graphs, duplicate devices, forced h
 sequenceDiagram
     actor Analyst
     participant UI as Web UI
-    participant E as C++ engine
+    participant E as C engine
     Analyst->>UI: Load Scenario A (WS-FIN-01 phished)
     UI->>E: loadScenario {id: "A"}
     Analyst->>UI: Run investigation
@@ -287,7 +284,7 @@ A step-by-step demo script is in [docs/DEMO.md](docs/DEMO.md).
 | Choke-point analysis (vertices) | O(V · (V + E)) | O(V) |
 | Undo (stack pop) / timeline step | O(1) | — |
 
-Measured in the DSA laboratory: from WS-FIN-01, list BFS examines **95 edges** while matrix BFS scans **1,260 cells**; 2,000 trie prefix searches take about **17 ms** against about **314 ms** for a linear scan (timings vary by machine).
+Measured in the DSA laboratory: from WS-FIN-01, list BFS examines **95 edges** while matrix BFS scans **1,260 cells**; 2,000 trie prefix searches over 20,000 names take about **40 ms** against about **650 ms** for a linear scan (timings vary by machine).
 
 ---
 
@@ -295,29 +292,29 @@ Measured in the DSA laboratory: from WS-FIN-01, list BFS examines **95 edges** w
 
 ```
 Sentinel/
-├── engine/                     C++17 analysis engine
-│   ├── include/sentinel/       custom data structures (header templates)
-│   │   ├── graph.hpp           adjacency list, BFS, DFS, Dijkstra, matrix
-│   │   ├── min_heap.hpp        indexed binary min-heap
-│   │   ├── hash_table.hpp      chaining + open addressing
-│   │   ├── avl_tree.hpp        AVL with LL/RR/LR/RL rotations
-│   │   ├── trie.hpp            41-way trie
-│   │   ├── linear.hpp          circular queue, linked stack, doubly linked list
-│   │   ├── model.hpp           devices, vulnerabilities, scoring formulas
-│   │   ├── engine.hpp          engine state and command interface
-│   │   └── json.hpp            minimal JSON value
+├── engine/                     the whole backend, in C11
+│   ├── include/sentinel/       one header per module
 │   ├── src/
-│   │   ├── dataset.cpp         seeded network, CVE catalogue, scenarios A/B/C
-│   │   ├── analysis.cpp        investigation, paths, simulator, reports
-│   │   ├── lab.cpp             DSA laboratory and benchmarks
-│   │   ├── engine.cpp          indexes, edge weights, dispatcher
-│   │   └── main.cpp            stdin/stdout protocol, --demo
-│   ├── tests/test_main.cpp     41 unit-test suites
-│   ├── build.py                portable build script
+│   │   ├── graph.c             adjacency list, BFS, DFS, Dijkstra, matrix
+│   │   ├── min_heap.c          indexed binary min-heap
+│   │   ├── hash_table.c        chaining + open addressing
+│   │   ├── avl_tree.c          AVL with LL/RR/LR/RL rotations
+│   │   ├── trie.c              41-way trie
+│   │   ├── linear.c            circular queue, linked stack, doubly linked list
+│   │   ├── model.c             protocols, CVE catalogue, scoring formulas
+│   │   ├── dataset.c           seeded network, scenarios A/B/C
+│   │   ├── engine.c            indexes, edge weights, topology editing, commands
+│   │   ├── investigate.c       the investigation pipeline
+│   │   ├── analysis.c          path comparison, reachers, choke points, queries
+│   │   ├── simulator.c         what-if interventions and undo
+│   │   ├── report.c            overview, report, Ask Sentinel
+│   │   ├── lab.c               DSA laboratory and benchmarks
+│   │   ├── json.c, util.c      JSON values, checked allocation, string buffers
+│   │   ├── server.c            HTTP server
+│   │   └── main.c              --serve, --demo, line protocol
+│   ├── tests/                  test_main.c, test_server.c
+│   ├── build.py, build.cmd     build scripts
 │   └── CMakeLists.txt
-├── server/
-│   ├── index.mjs               HTTP ↔ engine bridge (no dependencies)
-│   └── smoke-test.mjs          integration test
 ├── web/                        React + TypeScript UI
 │   └── src/
 │       ├── pages/              CommandCentre, Topology, Investigation,
@@ -348,9 +345,9 @@ Built as a **DSA Engineering Laboratory** project.
 
 | Contributor | Role |
 |---|---|
-| [@shivamrana112](https://github.com/shivamrana112) | Design, C++ engine, web UI, documentation |
+| [@shivamrana112](https://github.com/shivamrana112) | Design, C engine, web UI, documentation |
 
-Contributions are welcome: open an issue or a pull request. Please run `npm test` before submitting.
+Contributions are welcome: open an issue or a pull request. Please run the tests before submitting.
 
 ---
 

@@ -1,4 +1,4 @@
-// Thin client for the Sentinel API bridge. Every call reaches the C++ engine.
+// Thin client for the Sentinel API. Every call reaches the C engine.
 
 export class ApiError extends Error {}
 
@@ -21,13 +21,13 @@ export async function call<T = unknown>(cmd: string, args: Record<string, unknow
       body: JSON.stringify(args),
     });
   } catch {
-    throw new ApiError('Cannot reach the Sentinel API. Start it with "npm start" in the server folder.');
+    throw new ApiError('Cannot reach the Sentinel API. Start it with "engine/build/sentinel_engine --serve".');
   }
   let body: ApiReply<T>;
   try {
     body = await res.json();
   } catch {
-    throw new ApiError(`The API answered ${res.status} without JSON. Is the API bridge running on port 8787?`);
+    throw new ApiError(`The API answered ${res.status} without JSON. Is Sentinel running on port 8787?`);
   }
   if (!body.ok) throw new ApiError(body.error || `Request '${cmd}' failed`);
   lastMicros = body.micros ?? 0;
