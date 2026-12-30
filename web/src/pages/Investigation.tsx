@@ -48,6 +48,8 @@ export function InvestigationPage() {
 
   if (!topology) return null;
 
+  const outdated = !!investigation && !!overview && investigation.revision !== overview.networkRevision;
+
   // Headline from the latest engine investigation only.
   const im = investigation?.metrics;
   const from = investigation?.sources.map((x) => x.id).join(', ');
@@ -88,6 +90,13 @@ export function InvestigationPage() {
           </span>
         ))}
       </div>
+
+      {outdated && (
+        <div role="status" className="text-[13px] text-warn bg-amber/10 border border-amber/50 rounded-[10px] p-3">
+          The network has changed since this investigation, so the results below are out of date.{' '}
+          {compromised.length > 0 ? 'Run the investigation again to update them.' : 'Mark a device as compromised, then run the investigation again.'}
+        </div>
+      )}
 
       {scenario?.id === 'B' && <ReachersPanel defaultTarget={scenario.start} />}
 

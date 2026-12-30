@@ -85,7 +85,7 @@ Hash function: polynomial rolling hash `h(s) = Σ s[i]·31^(n−1−i) mod 2^64`
 
 **Separate chaining** (`ChainedHashTable`) is an array of singly linked lists. Insert pushes to the chain head after a duplicate check. When the load factor exceeds 0.75, the bucket array doubles and existing nodes are re-linked (no node is reallocated). It indexes device IDs and hostnames.
 
-**Open addressing** (`OpenAddressingHashTable`) uses linear probing over an array of slots in three states: Empty, Occupied, Deleted. Deletion writes a **tombstone**: emptying the slot would cut the probe chain of keys displaced past it. Inserts reuse the first tombstone they pass. Tombstones count toward the load factor, and rehashing drops them. It indexes IP addresses.
+**Open addressing** (`OpenAddressingHashTable`) uses linear probing over an array of slots in three states: Empty, Occupied, Deleted. Deletion writes a **tombstone**: emptying the slot would cut the probe chain of keys displaced past it. Inserts reuse the first tombstone they pass. Tombstones count toward the load factor, the table doubles when it would exceed 0.6, and rehashing drops tombstones. It indexes IP addresses.
 
 | Operation | Average | Worst |
 |---|---|---|
@@ -145,7 +145,7 @@ For every candidate vertex or edge, Sentinel removes it *virtually* (BFS with on
 
 ## Complexity claims checked against the code
 
-- Hash O(1) average holds only because the load factor is bounded (resize at 0.75), and the worst case is stated as O(n).
+- Hash O(1) average holds only because the load factor is bounded (resize at 0.75 for chaining, 0.6 for open addressing), and the worst case is stated as O(n).
 - Dijkstra's O((V + E) log V) relies on `updateKey` being O(log n), which needs the `pos_` index. A plain `std::priority_queue` would need lazy deletion instead.
 - Path enumeration is **not** claimed to be polynomial. It is capped, and the cap is reported.
 - `removeVertex` is O(V + E), not O(degree), because the lists are singly linked and outgoing only.

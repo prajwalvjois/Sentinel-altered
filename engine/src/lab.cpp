@@ -623,7 +623,7 @@ Json Engine::complexity() const {
     row("Indexed min-heap", "push / extract-min / update-key", "O(log n)", "O(n)", "Investigation queue, Dijkstra, choke-point ranking");
     row("Indexed min-heap", "build (Floyd heapify)", "O(n)", "O(n)", "Vulnerability priority queue");
     row("Hash table (chaining)", "insert / find / erase", "O(1) average, O(n) worst", "O(n + m)", "Device-ID and hostname index");
-    row("Hash table (open addressing)", "insert / find / erase", "O(1) average at load < 0.75", "O(m)", "IP-address index");
+    row("Hash table (open addressing)", "insert / find / erase", "O(1) average at load <= 0.6", "O(m)", "IP-address index");
     row("AVL tree", "insert / erase / find", "O(log n)", "O(n)", "Device risk index, CVSS severity index");
     row("AVL tree", "range query / top-k", "O(log n + k)", "-", "Risk bands, vulnerability filters");
     row("Trie", "insert / erase / prefix count", "O(L)", "O(total chars x 41 pointers)", "Indicator search");

@@ -170,6 +170,7 @@ export interface Blast {
 
 export interface Investigation {
   scenario: string;
+  revision: number; // network revision it was computed for
   disclaimer: string;
   lookup: { key: string; bucket: number; comparisons: number; capacity: number; loadFactor: number; found: boolean }[];
   sources: DeviceBrief[];
@@ -206,6 +207,7 @@ export interface Overview {
   topRisks: (DeviceBrief & { score: number })[];
   riskDistribution: { Act: number; Attend: number; Track: number };
   investigationActive: boolean;
+  networkRevision: number;
   interventions: number;
   recentEvents: { seq: number; kind: string; title: string; t: number }[];
   eventCount: number;

@@ -591,7 +591,9 @@ TEST(engine_vulnerability_index_and_risk) {
     Json band;
     band["minCvss"] = 9.0;
     band["includePatched"] = false;
-    for (const auto& r : e.vulnerabilities(band).get("records").items()) CHECK(r.num("cvss") >= 9.0);
+    Json critical = e.vulnerabilities(band);
+    CHECK(critical.get("records").size() > 0);
+    for (const auto& r : critical.get("records").items()) CHECK(r.num("cvss") >= 9.0);
     Json ex = e.explainDevice("DC-01");
     const Json& c = ex.get("risk").get("contributions");
     double sum = c.num("severity") + c.num("criticality") + c.num("reach") + c.num("kev") + c.num("exposure") + c.num("downstream");
@@ -611,6 +613,138 @@ TEST(engine_choke_points_and_report) {
     Engine fresh;
     fresh.investigate(Json::object());
     CHECK(e.simulatorState().get("current").dump() == fresh.simulatorState().get("current").dump());
+}
+
+// An undo record must not touch a different device that reuses the removed id.
+TEST(engine_undo_ignores_removed_device) {
+    Engine e;
+    auto intervene = [&](const char* type, int value = 0) {
+        Json a;
+        a["type"] = type;
+        a["device"] = "WIKI-01";
+        if (value) a["value"] = value;
+        e.applyIntervention(a);
+    };
+    intervene("setCriticality", 4);
+    intervene("harden");
+    intervene("isolate");
+    e.removeDevice("WIKI-01");
+    Json spec;
+    spec["id"] = "WIKI-01";
+    spec["ip"] = "10.20.0.41";
+    spec["segment"] = "SRV";
+    spec["criticality"] = 3;
+    e.addDevice(spec);
+    e.setCompromised("WIKI-01", true);
+    std::string metrics = e.simulatorState().get("current").dump();
+    e.undoIntervention();
+    e.undoIntervention();
+    e.undoIntervention();
+    Json d = e.device("WIKI-01");
+    CHECK(d.str("status") == "compromised");
+    CHECK(d.integer("criticality") == 3);
+    CHECK(e.simulatorState().get("current").dump() == metrics);
+    // Same with no replacement device: undo is a harmless no-op.
+    Engine gone;
+    Json iso;
+    iso["type"] = "isolate";
+    iso["device"] = "JUMP-01";
+    gone.applyIntervention(iso);
+    gone.removeDevice("JUMP-01");
+    std::string before = gone.simulatorState().get("current").dump();
+    gone.undoIntervention();
+    CHECK(gone.simulatorState().get("current").dump() == before);
+}
+
+TEST(engine_report_matches_network_after_change) {
+    Engine e;
+    e.investigate(Json::object());
+    Json a;
+    a["type"] = "patch";
+    a["vuln"] = "CVE-2017-0144";
+    e.applyIntervention(a);
+    Json rep = e.report();
+    int discoveries = 0;
+    Json log = e.events();
+    for (const auto& ev : log.get("events").items()) discoveries += ev.str("kind") == "discovery";
+    CHECK(discoveries == 1);  // refreshing for a report is not a new investigation event
+    Json now = e.investigate(Json::object());
+    for (const char* key : {"narrative", "paths", "queue", "vulnQueue", "classification"})
+        CHECK(rep.get(key).dump() == now.get(key).dump());
+    // Isolating the only compromised device leaves nothing to investigate.
+    Json iso;
+    iso["type"] = "isolate";
+    iso["device"] = "WS-FIN-01";
+    e.applyIntervention(iso);
+    Json empty = e.report();
+    CHECK(!empty.boolean("investigated"));
+    CHECK(!empty.has("paths"));
+}
+
+TEST(engine_ask_does_not_recommend_applied_patch) {
+    Engine e;
+    Json top = e.investigate(Json::object()).get("vulnQueue").at(0);
+    Json a;
+    a["type"] = "patch";
+    a["vuln"] = top.str("vuln");
+    e.applyIntervention(a);
+    Json answer = e.ask("what should I patch first").get("answer");
+    CHECK(answer.size() > 0);
+    CHECK(answer.dump().find(top.str("vuln")) == std::string::npos);
+}
+
+TEST(engine_revision_marks_outdated_investigation) {
+    Engine e;
+    int rev = e.investigate(Json::object()).integer("revision", -1);
+    CHECK(rev >= 0);
+    auto current = [&] { return e.overview().integer("networkRevision", -2); };
+    CHECK(current() == rev);
+    Json move;
+    move["id"] = "DC-01";
+    move["x"] = 5;
+    e.updateDevice(move);
+    e.report();
+    CHECK(current() == rev);  // layout and reporting do not change the analysis
+    int last = rev;
+    auto changed = [&] { bool c = current() > last; last = current(); return c; };
+    Json h;
+    h["type"] = "harden";
+    h["device"] = "DC-01";
+    e.applyIntervention(h);
+    CHECK(changed());
+    e.undoIntervention();
+    CHECK(changed());
+    e.setCompromised("DC-01", true);
+    CHECK(changed());
+    Json spec;
+    spec["id"] = "APP-NEW-01";
+    e.addDevice(spec);
+    CHECK(changed());
+    Json conn;
+    conn["from"] = "APP-NEW-01";
+    conn["to"] = "DB-CUST-01";
+    conn["protocol"] = "SQL";
+    e.addConnection(conn);
+    CHECK(changed());
+    e.removeConnection("APP-NEW-01", "DB-CUST-01");
+    CHECK(changed());
+    e.removeDevice("APP-NEW-01");
+    CHECK(changed());
+    e.loadScenario("A");
+    CHECK(changed());
+}
+
+TEST(engine_guidance_matches_behaviour) {
+    Engine e;
+    std::string steps = e.scenarios().at(2).get("steps").dump();
+    CHECK(steps.find("ProxyLogon") != std::string::npos);
+    CHECK(steps.find("Zerologon") == std::string::npos);
+    // The complexity table quotes the load limit the IP index really uses.
+    std::string row;
+    Json table = e.complexity();
+    for (const auto& r : table.get("rows").items())
+        if (r.str("structure") == "Hash table (open addressing)") row = r.str("time");
+    CHECK(row.find("0.6") != std::string::npos);
 }
 
 TEST(engine_protocol_errors) {

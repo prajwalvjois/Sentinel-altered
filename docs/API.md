@@ -55,9 +55,9 @@ Every command goes through the bridge as `POST /api/<command>` with a JSON body 
 
 | Command | Returns |
 |---|---|
-| `report` | disclaimer, metrics, baseline, narrative, paths, queue, recommendations with measured effects, interventions, timeline |
+| `report` | (re-runs the last investigation first if the network has changed) disclaimer, metrics, baseline, narrative, paths, queue, recommendations with measured effects, interventions, timeline |
 | `events` | the investigation timeline (doubly linked list) |
-| `overview` | Command-centre figures: health, exposure indexes, vulnerability counts, segment summary, top risks (AVL), recent events |
+| `overview` | Command-centre figures (plus `networkRevision`; an investigation whose `revision` differs is out of date): health, exposure indexes, vulnerability counts, segment summary, top risks (AVL), recent events |
 
 ## DSA laboratory
 

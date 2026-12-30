@@ -10,7 +10,7 @@
 ![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Tests](https://img.shields.io/badge/unit%20checks-1%2C432%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/unit%20checks-1%2C473%20passing-2ea44f)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
@@ -122,7 +122,7 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · API reference: [docs/AP
 | Bridge | **Node.js 20+**, built-in `http` and `child_process` only |
 | Frontend | **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, Framer Motion, Lucide icons |
 | Fonts | Archivo (variable), JetBrains Mono (self-hosted via Fontsource) |
-| Tests | Custom C++ test harness (36 suites, 1,432 checks) + Node HTTP integration test |
+| Tests | Custom C++ test harness (41 suites, 1,473 checks) + Node HTTP integration test |
 
 ---
 
@@ -226,7 +226,7 @@ See [`.env.example`](.env.example). Sentinel needs **no API keys or secrets**.
 ## 🧪 Testing
 
 ```bash
-python engine/build.py --test     # 36 unit-test suites, 1,432 checks
+python engine/build.py --test     # 41 unit-test suites, 1,473 checks
 node server/smoke-test.mjs        # HTTP integration test of all three scenarios
 npm test                          # both of the above
 ```
@@ -312,7 +312,7 @@ Sentinel/
 │   │   ├── lab.cpp             DSA laboratory and benchmarks
 │   │   ├── engine.cpp          indexes, edge weights, dispatcher
 │   │   └── main.cpp            stdin/stdout protocol, --demo
-│   ├── tests/test_main.cpp     36 unit-test suites
+│   ├── tests/test_main.cpp     41 unit-test suites
 │   ├── build.py                portable build script
 │   └── CMakeLists.txt
 ├── server/

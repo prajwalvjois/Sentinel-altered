@@ -112,7 +112,7 @@ public:
     Json chokePoints();
     Json riskIndex(const Json& args) const;
     Json explainDevice(const std::string& id) const;
-    Json ask(const std::string& question) const;
+    Json ask(const std::string& question);
 
     // ---- what-if
     Json applyIntervention(const Json& args);
@@ -182,6 +182,8 @@ private:
     std::vector<int> outgoingConnections(int vid) const;
     std::vector<int> incomingConnections(int vid) const;
     std::vector<std::string> narrative(const Json& inv) const;
+    Json runInvestigation(bool logEvents);  // the pipeline, for the current compromised set
+    void refreshInvestigation();            // re-run it silently if the network changed since
 
     // timeline
     void record(const std::string& kind, const std::string& title, const std::string& detail, Json data = Json());
@@ -211,7 +213,7 @@ private:
         std::vector<int> touchedConnections;   // connections whose userDisabled we flipped
         std::vector<int> touchedVulns;          // vuln records we patched
         std::vector<int> inspectedConnections;  // connections marked inspected
-        std::string deviceId;
+        int device = -1;  // vertex id: never reused, unlike a device id
         std::string previousStatus;
         int previousCriticality = 0;
         bool previousHardened = false;
@@ -228,6 +230,7 @@ private:
     std::string scenario_ = "A";
     bool investigated_ = false;
     Json lastInvestigation_;
+    int networkRevision_ = 0;  // bumped by every change that can alter an analysis result
     int firewallCounter_ = 0;
 
     // DSA lab sandboxes (independent from the live network)

@@ -45,6 +45,7 @@ void Engine::resetState() {
     hasBaseline_ = false;
     investigated_ = false;
     lastInvestigation_ = Json();
+    ++networkRevision_;
     firewallCounter_ = 0;
 }
 
@@ -550,6 +551,7 @@ Json Engine::addDevice(const Json& spec) {
             devices_[vid].x = s.x + s.w / 2 + (vid % 5) * 14 - 28;
             devices_[vid].y = s.y + s.h - 40 - (vid % 3) * 14;
         }
+    ++networkRevision_;
     refreshRisk(nullptr);
     record("change", "Device added: " + d.id, d.name + " in segment " + d.segment);
     return deviceBrief(vid);
@@ -573,6 +575,7 @@ Json Engine::removeDevice(const std::string& id) {
     graph_.removeVertex(vid);
     d.alive = false;
     std::string name = d.id;
+    ++networkRevision_;
     refreshRisk(nullptr);
     record("change", "Device removed: " + name,
            "Vertex deleted with " + std::to_string(before - graph_.edgeCount()) + " incident connections.");
@@ -586,6 +589,7 @@ Json Engine::addConnection(const Json& spec) {
     std::string from = spec.str("from"), to = spec.str("to"), proto = spec.str("protocol", "SMB");
     int u = require(from), v = require(to);
     int cid = connect(devices_[u].id, devices_[v].id, proto, spec.str("technique"), spec.num("baseP", -1));
+    ++networkRevision_;
     refreshRisk(nullptr);
     record("change", "Connection added: " + devices_[u].id + " -> " + devices_[v].id,
            proto + " access now possible (p = " + fmt(connections_[cid].p) + ")");
@@ -598,6 +602,7 @@ Json Engine::removeConnection(const std::string& from, const std::string& to) {
     if (!c) throw EngineError("no connection " + from + " -> " + to);
     c->alive = false;
     graph_.removeEdge(u, v);
+    ++networkRevision_;
     refreshRisk(nullptr);
     record("change", "Connection removed: " + devices_[u].id + " -> " + devices_[v].id, "Edge deleted from adjacency list.");
     Json r;
@@ -632,6 +637,7 @@ Json Engine::setCompromised(const std::string& id, bool value) {
     // The AVL risk index is deliberately NOT re-keyed here: running the
     // investigation performs that update so its rotations can be shown.
     investigated_ = false;
+    ++networkRevision_;
     Json data;
     data["device"] = d.id;
     record("compromise", value ? "Simulated compromise: " + d.id : "Compromise cleared: " + d.id,

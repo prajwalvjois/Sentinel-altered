@@ -514,8 +514,8 @@ Json Engine::scenarios() const {
     Json c = Json::array();
     c.push("Load scenario: the public internet is the attacker origin.");
     c.push("Investigate to capture the baseline blast radius.");
-    c.push("Apply the recommended interventions: patch Log4Shell, Zerologon, isolate the jump host, "
-           "block SMB from workstations to servers.");
+    c.push("Apply the recommended interventions: patch ProxyLogon and Log4Shell, "
+           "block SMB from CORP to SRV, and isolate JUMP-01.");
     c.push("Compare before/after: reachable devices, exposed crown jewels and path counts drop.");
     add("C", "Security intervention",
         "An external attacker targets the perimeter. Measure exposure, then apply fixes and quantify the reduction.",

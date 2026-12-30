@@ -122,12 +122,23 @@ Json Engine::investigate(const Json& args) {
         int v = require(src);
         if (devices_[v].status != "compromised") setCompromised(devices_[v].id, true);
     }
+    return runInvestigation(true);
+}
+
+void Engine::refreshInvestigation() {
+    if (!investigated_ || lastInvestigation_.integer("revision") == networkRevision_) return;
+    if (compromisedSet().empty()) investigated_ = false;  // e.g. the only source was isolated
+    else runInvestigation(false);
+}
+
+Json Engine::runInvestigation(bool logEvents) {
     std::vector<int> sources = compromisedSet();
     if (sources.empty())
         throw EngineError("No device is marked as compromised. Select a device and mark it compromised first.");
 
     Json inv;
     inv["scenario"] = scenario_;
+    inv["revision"] = networkRevision_;
     inv["disclaimer"] =
         "Simulated analysis of a synthetic network. Reachable systems are POTENTIAL attacker movement, "
         "not observed intrusions.";
@@ -399,11 +410,11 @@ Json Engine::investigate(const Json& args) {
     evData["critical"] = m.critical;
     std::string srcNames;
     for (int s : sources) srcNames += (srcNames.empty() ? "" : ", ") + devices_[s].id;
-    record("discovery", "BFS reached " + std::to_string(m.reachable) + " devices",
+    if (logEvents) record("discovery", "BFS reached " + std::to_string(m.reachable) + " devices",
            "Breadth-first search from " + srcNames + " over " + std::to_string(inv.get("bfs").get("edgesExamined").asInt()) +
                " edges; " + std::to_string(m.segments) + " segments affected.",
            evData);
-    if (!targets.empty()) {
+    if (logEvents && !targets.empty()) {
         Json pd;
         pd["paths"] = m.paths;
         pd["target"] = devices_[targets.front().v].id;
@@ -413,7 +424,7 @@ Json Engine::investigate(const Json& args) {
                    " hops) to crown jewels.",
                pd);
     }
-    if (inv.get("queue").size() > 0) {
+    if (logEvents && inv.get("queue").size() > 0) {
         const Json& first = inv.get("queue").at(0);
         Json qd;
         qd["top"] = first.str("id");
@@ -987,7 +998,7 @@ Json Engine::explainDevice(const std::string& id) const {
 // ================================================================== ask
 // A deterministic, rule-based analyst assistant. It never invents facts: every
 // answer is produced by calling the same engine functions the UI uses.
-Json Engine::ask(const std::string& question) const {
+Json Engine::ask(const std::string& question) {
     std::string q = lower(question);
     Json r;
     r["question"] = question;
@@ -1059,8 +1070,9 @@ Json Engine::ask(const std::string& question) const {
     } else if (contains(q, "patch") || contains(q, "fix") || contains(q, "first") || contains(q, "recommend") ||
                contains(q, "should")) {
         intent = "recommend";
+        refreshInvestigation();
         if (src.empty()) lines.push("Mark a device as compromised to get recommendations measured against attack paths.");
-        else if (lastInvestigation_.has("vulnQueue")) {
+        else if (investigated_) {
             for (const auto& v : lastInvestigation_.get("vulnQueue").items()) {
                 lines.push("Patch " + v.str("vuln") + " (" + v.str("name") + ") on " + v.str("device") + ", priority " +
                            fmt(v.num("priority"), 1) + ".");
@@ -1123,7 +1135,7 @@ Json Engine::applyIntervention(const Json& a) {
         int v = require(a.str("device"));
         Device& d = devices_[v];
         if (d.status == "isolated") throw EngineError(d.id + " is already isolated");
-        u.deviceId = d.id;
+        u.device = v;
         u.previousStatus = d.status;
         d.status = "isolated";
         label = "Isolate " + d.id + " from the network";
@@ -1194,7 +1206,6 @@ Json Engine::applyIntervention(const Json& a) {
         devices_[vid].x = sp->x + sp->w - 24;
         devices_[vid].y = sp->y + 24;
         u.addedDevice = vid;
-        u.deviceId = d.id;
         for (Connection& c : connections_) {
             if (!c.alive || c.to == vid) continue;
             if (devices_[c.to].segment != seg || devices_[c.from].segment == seg) continue;
@@ -1211,7 +1222,7 @@ Json Engine::applyIntervention(const Json& a) {
     } else if (type == "harden") {
         int v = require(a.str("device"));
         if (devices_[v].hardened) throw EngineError(devices_[v].id + " is already hardened");
-        u.deviceId = devices_[v].id;
+        u.device = v;
         u.previousHardened = false;
         devices_[v].hardened = true;
         label = "Enforce MFA + EDR on " + devices_[v].id;
@@ -1219,13 +1230,14 @@ Json Engine::applyIntervention(const Json& a) {
         int v = require(a.str("device"));
         int val = a.integer("value", devices_[v].criticality);
         if (val < 1 || val > 5) throw EngineError("criticality must be between 1 and 5");
-        u.deviceId = devices_[v].id;
+        u.device = v;
         u.previousCriticality = devices_[v].criticality;
         devices_[v].criticality = val;
         label = "Set criticality of " + devices_[v].id + " to " + std::to_string(val);
     } else {
         throw EngineError("unknown intervention type '" + type + "'");
     }
+    ++networkRevision_;
     recomputeAllEdges();
     std::vector<AvlRotation> rotations;
     refreshRisk(&rotations);
@@ -1269,13 +1281,17 @@ Json Engine::undoIntervention() {
         const Device& b = devices_[connections_[cid].to];
         connections_[cid].via = a.segment == b.segment ? "" : (a.segment == "INET" || b.segment == "INET" ? "FW-EDGE-01" : (a.segment == "CLOUD" || b.segment == "CLOUD" ? "Site-to-site VPN" : "FW-INT-01"));
     }
-    if (u.kind == "isolate") devices_[resolve(u.deviceId)].status = u.previousStatus;
-    if (u.kind == "harden") devices_[resolve(u.deviceId)].hardened = u.previousHardened;
-    if (u.kind == "setCriticality") devices_[resolve(u.deviceId)].criticality = u.previousCriticality;
+    if (graph_.alive(u.device)) {  // the device may have been removed since
+        Device& d = devices_[u.device];
+        if (u.kind == "isolate") d.status = u.previousStatus;
+        if (u.kind == "harden") d.hardened = u.previousHardened;
+        if (u.kind == "setCriticality") d.criticality = u.previousCriticality;
+    }
     if (u.kind == "addFirewall" && u.addedDevice >= 0 && graph_.alive(u.addedDevice)) {
         removeDevice(devices_[u.addedDevice].id);
         --firewallCounter_;
     }
+    ++networkRevision_;
     recomputeAllEdges();
     refreshRisk(nullptr);
     Metrics after = computeMetrics();
@@ -1335,6 +1351,7 @@ Json Engine::report() {
     Metrics m = computeMetrics();
     r["metrics"] = metricsJson(m);
     r["baseline"] = hasBaseline_ ? metricsJson(baseline_) : Json();
+    refreshInvestigation();
     r["investigated"] = investigated_;
     if (investigated_) {
         r["narrative"] = lastInvestigation_.get("narrative");
@@ -1492,6 +1509,7 @@ Json Engine::overview() const {
     dist["Track"] = track;
     r["riskDistribution"] = std::move(dist);
     r["investigationActive"] = investigated_;
+    r["networkRevision"] = networkRevision_;
     r["interventions"] = static_cast<long long>(undo_->size());
     Json recent = Json::array();
     std::vector<const TimelineEvent*> evs;
