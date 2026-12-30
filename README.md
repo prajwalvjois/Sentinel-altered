@@ -228,7 +228,7 @@ engine\build.cmd test                     # the same on Windows, without Python
 python engine/build.py --debug --test     # with undefined-behaviour checks
 ```
 
-The tests cover: empty and disconnected graphs, duplicate devices, forced hash collisions, tombstones, a full open-addressing table, resizing, all four AVL rotations and two-child deletion, AVL height bounds after 2,000 random operations, empty heaps, decrease-key, missing trie prefixes, unreachable destinations, equal path costs, dynamic graph updates, deterministic output, undo restoring state exactly, malformed JSON, and the HTTP server over real sockets (all three scenarios, bad requests, split and parallel requests, path traversal). Every test also checks that all memory was freed.
+The tests cover: empty and disconnected graphs, duplicate devices, forced hash collisions, tombstones, a full open-addressing table, resizing, all four AVL rotations and two-child deletion, AVL height bounds after 2,000 random operations, empty heaps, decrease-key, missing trie prefixes, unreachable destinations, equal path costs, dynamic graph updates, deterministic output, undo restoring state exactly, malformed JSON, and the HTTP server over real sockets (engine commands, bad requests, split and parallel requests, path traversal). Every test also checks that all memory was freed.
 
 > On Windows, stop the running server before rebuilding: the linker cannot overwrite a program that is in use.
 
