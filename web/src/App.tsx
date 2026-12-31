@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Settings,
   Activity, Bug, FileText, FlaskConical, Gauge, Lock, MessageSquareText, Network, Radar, ShieldAlert, SlidersHorizontal, X,
 } from 'lucide-react';
 import { SentinelProvider, useRoute, useSentinel, type Route } from './store';
@@ -49,7 +50,12 @@ function Mark() {
 }
 
 function Shell() {
-  const [route, go] = useRoute();
+  const [requested, go] = useRoute();
+  const [tools, setTools] = useState(() => {
+    try { return localStorage.getItem('sentinel.dsaTools') === 'true'; }
+    catch { return false; }
+  });
+  const route = requested === 'lab' && !tools ? 'command' : requested;
   const { overview, loading, error, refresh, run, scenarios, setInvestigation, select, setHighlightPath, toasts, dismiss } = useSentinel();
   const [ask, setAsk] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -63,7 +69,7 @@ function Shell() {
 
   let page: ReactNode;
   switch (route) {
-    case 'topology': page = <TopologyPage />; break;
+    case 'topology': page = <TopologyPage key={String(tools)} showTools={tools} />; break;
     case 'investigate': page = <InvestigationPage />; break;
     case 'vulns': page = <VulnerabilitiesPage />; break;
     case 'simulator': page = <SimulatorPage />; break;
@@ -85,7 +91,7 @@ function Shell() {
           <span className="hidden xl:block display text-[21px] leading-none">Sentinel</span>
         </div>
         <ul className="px-2 xl:px-3 pt-2 space-y-0.5 flex-1">
-          {NAV.map(({ route: r, label, icon: Icon }) => (
+          {NAV.filter(item => tools || item.route !== 'lab').map(({ route: r, label, icon: Icon }) => (
             <li key={r}>
               <button
                 onClick={() => go(r)}
@@ -103,6 +109,23 @@ function Shell() {
             </li>
           ))}
         </ul>
+        <button title="Settings" aria-label="Settings" popoverTarget="settings"
+          className="ml-3 mb-2 self-start p-2 rounded-lg text-fg-3 hover:bg-surface hover:text-fg">
+          <Settings className="size-4" strokeWidth={1.6} />
+        </button>
+        <div popover="auto" id="settings" className="fixed inset-auto left-4 bottom-14 xl:bottom-36 m-0 rounded-lg border hairline bg-surface shadow-md">
+          <label className="flex cursor-pointer items-center gap-3 px-4 py-3 text-xs text-fg-2">
+            Show DSA tools
+            <input type="checkbox" role="switch" checked={tools} className="accent-primary"
+              onChange={e => {
+                const enabled = e.target.checked;
+                if (requested === 'lab') go('command');
+                setTools(enabled);
+                try { localStorage.setItem('sentinel.dsaTools', String(enabled)); }
+                catch { /* Keep the session preference when storage is blocked. */ }
+              }} />
+          </label>
+        </div>
         <div className="hidden xl:block mx-3 mb-3 p-3 rounded-[10px] border hairline bg-surface text-[11.5px] text-fg-3 leading-relaxed">
           Synthetic network. Every finding is a simulated possibility, not an observed intrusion.
         </div>

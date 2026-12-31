@@ -17,7 +17,7 @@ interface Traverse {
 
 type Algo = 'bfs' | 'dfs' | 'dijkstra';
 
-export function TopologyPage() {
+export function TopologyPage({ showTools }: { showTools: boolean }) {
   const { topology, selected, select, highlightPath, setHighlightPath, run } = useSentinel();
   const [segment, setSegment] = useState('all');
   const [type, setType] = useState('all');
@@ -119,6 +119,7 @@ export function TopologyPage() {
         </div>
 
         {/* Traversal bar */}
+        {showTools && (
         <div className="flex flex-wrap items-center gap-3 mx-5 lg:mx-8 px-3 py-2 rounded-[10px] border hairline bg-surface text-[12.5px]">
           <span className="text-fg-2">Animate</span>
           <Segmented size="sm" value={algo} onChange={(a) => { setAlgo(a); if (trace) startTraversal(a); }}
@@ -145,6 +146,7 @@ export function TopologyPage() {
           )}
         </div>
 
+        )}
         <div className="relative flex-1 min-h-0 mx-5 lg:mx-8 mt-3 mb-5 rounded-[14px] overflow-hidden">
           <NetworkCanvas
             topology={topology}
