@@ -113,7 +113,7 @@ function Shell() {
         <header className="no-print h-16 shrink-0 border-b hairline flex items-center gap-3 px-5 lg:px-8 bg-paper">
           <GlobalSearch />
           <div className="flex-1" />
-          <div className="hidden lg:flex items-center gap-2 text-[13px] whitespace-nowrap">
+          <div className="hidden lg:flex shrink-0 items-center gap-2 text-[13px] whitespace-nowrap">
             {compromised.length > 0 ? (
               <span className="flex items-center gap-1.5 text-crit">
                 <ShieldAlert className="size-4" />
@@ -123,7 +123,7 @@ function Shell() {
               <span className="flex items-center gap-1.5 text-ok"><Activity className="size-4" />No simulated compromise</span>
             )}
           </div>
-          <Select value={overview?.scenario ?? 'A'} onChange={loadScenario} className="w-[240px]">
+          <Select value={overview?.scenario ?? 'A'} onChange={loadScenario} className="shrink-0 w-[104px] sm:w-[200px] md:w-[290px]">
             {scenarios.map((s) => (
               <option key={s.id} value={s.id}>Scenario {s.id}: {s.title}</option>
             ))}
@@ -161,14 +161,14 @@ function Shell() {
         {/* Status bar */}
         <footer className="no-print h-9 shrink-0 border-t hairline bg-paper px-5 lg:px-8 flex items-center text-[12px] text-fg-3 overflow-x-auto whitespace-nowrap">
           <ul className="flex items-center divide-x divide-hairline">
-            <li className="pr-4">Scenario <span className="text-fg-2">{overview?.scenario ?? '–'}{scenario ? `, ${scenario.title}` : ''}</span></li>
-            <li className="px-4">Starting device <span className="mono text-fg-2">{scenario?.start ?? '–'}</span></li>
+            <li className="pr-4">Scenario <span className="text-fg-2">{overview?.scenario ?? '–'}{scenario && <span className="hidden md:inline">, {scenario.title}</span>}</span></li>
+            <li className="hidden lg:block px-4">Starting device <span className="mono text-fg-2">{scenario?.start ?? '–'}</span></li>
             <li className="px-4 flex items-center gap-1.5">
               <span aria-hidden className={clsx('size-1.5 rounded-full', error ? 'bg-danger' : loading ? 'bg-amber' : 'bg-teal')} />
               {error ? 'Engine offline' : loading ? 'Connecting' : 'Engine connected'}
-              {!error && !loading && micros > 0 && <span className="mono text-fg-2">last command {us(micros)}</span>}
+              {!error && !loading && micros > 0 && <span className="hidden sm:inline mono text-fg-2">last command {us(micros)}</span>}
             </li>
-            <li className="pl-4 flex items-center gap-1.5"><Lock className="size-3.5" />Runs locally, synthetic data only</li>
+            <li className="hidden xl:flex pl-4 items-center gap-1.5"><Lock className="size-3.5" />Runs locally, synthetic data only</li>
           </ul>
         </footer>
       </div>

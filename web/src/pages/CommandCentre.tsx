@@ -79,7 +79,7 @@ export function CommandCentre() {
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_360px] gap-6">
         <div className="space-y-6 min-w-0">
           {/* Key figures */}
-          <div className="panel p-6 grid grid-cols-[auto_1fr] gap-x-8 gap-y-6 items-center">
+          <div className="panel p-6 grid grid-cols-1 md:grid-cols-[auto_1fr] gap-x-8 gap-y-6 items-center">
             <div className="flex flex-col items-center">
               <HealthDial value={overview.health} />
               <div className="text-[12.5px] text-fg-2 -mt-3">Network health</div>
@@ -93,7 +93,7 @@ export function CommandCentre() {
               <Stat label="Investigation" value={overview.investigationActive ? 'Active' : 'Idle'} sub={`${overview.eventCount} timeline events, ${overview.interventions} interventions`} tone={overview.investigationActive ? 'signal' : undefined} onClick={() => navigate('investigate')} />
               <Stat label="Exposure index" value={m.exposureIndex.toFixed(1)} sub={`External exposure ${overview.externalExposure.toFixed(1)}`} />
             </div>
-            <p className="col-span-2 text-[12px] text-fg-3 border-t hairline pt-4">
+            <p className="md:col-span-2 text-[12px] text-fg-3 border-t hairline pt-4">
               Health = {overview.healthFormula}. Each exposure index is the criticality-weighted sum of most-probable-path likelihoods, scaled to 0 to 100.
             </p>
           </div>

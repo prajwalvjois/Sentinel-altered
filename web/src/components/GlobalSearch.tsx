@@ -69,7 +69,7 @@ export function GlobalSearch() {
 
   const items = res?.results ?? [];
   return (
-    <div ref={box} className="relative w-full max-w-[460px]">
+    <div ref={box} className="relative w-full min-w-0 max-w-[460px]">
       <div className="flex items-center gap-2 h-10 rounded-[8px] bg-raised border border-hairline px-3 focus-within:border-teal focus-within:ring-2 focus-within:ring-teal/20">
         <Search className="size-4 text-fg-3" />
         <input

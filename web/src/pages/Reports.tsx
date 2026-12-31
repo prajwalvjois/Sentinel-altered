@@ -206,7 +206,8 @@ function Replay({ events }: { events: TimelineEvent[] }) {
     });
   }, [events]);
   if (events.length === 0) return <Panel title="Investigation replay"><div className="text-fg-2 text-[13px]">No events yet.</div></Panel>;
-  const cur = events[i];
+  // After a scenario reset the list is shorter for one render, before the effect above moves i.
+  const cur = events[Math.min(i, events.length - 1)];
   const max = Math.max(1, ...series);
   return (
     <Panel title="Investigation replay" aside={`${events.length} events`}>
