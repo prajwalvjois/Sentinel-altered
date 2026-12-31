@@ -1,3 +1,10 @@
+// ============================================================
+// DSA USED IN THIS FILE
+//   Builds the example network: devices become graph vertices, links become
+//   edges, and every record is added to the hash, trie and AVL indexes.
+//   SplitMix64 with a fixed seed makes the generated part repeatable.
+// ============================================================
+
 /* dataset.c - the deterministic synthetic enterprise ("Northwind Logistics").
  *
  * The core infrastructure is hand-authored so every scenario has a story an
@@ -210,6 +217,8 @@ static int add_device(Engine *e, const DeviceSpec *s) {
 }
 
 /* ========================================================= vulnerabilities */
+// Uses the hash table to find the catalogue entry, and inserts an open
+// weakness into the AVL severity index.
 static void attach_vuln(Engine *e, int vid, const char *vuln_id, bool patched) {
     int def = -1;
     chained_find(&e->vuln_index, vuln_id, &def);
@@ -391,6 +400,7 @@ static void layout_devices(Engine *e) {
     }
 }
 
+// Builds the whole graph: vertices first, then weaknesses, then edges.
 void engine_build_enterprise(Engine *e) {
     for (int i = 0; i < k_catalogue_size; ++i) {
         chained_insert(&e->vuln_index, k_catalogue[i].id, i);

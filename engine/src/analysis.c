@@ -1,3 +1,13 @@
+// ============================================================
+// ALGORITHMS IN THIS FILE (search for the names in capitals)
+//   ROUTE COMPARISON ......... BFS vs Dijkstra vs backtracking DFS
+//   REVERSE REACHABILITY ..... graph transpose + BFS + Dijkstra
+//   AVL RANGE QUERY .......... cmd_vulnerabilities, cmd_risk_index
+//   ALGORITHM: CHOKE-POINT ANALYSIS (REMOVE AND RE-RUN BFS)
+// The implementations are in graph.c, linear.c, min_heap.c, avl_tree.c.
+// Sorting uses the C library's qsort with the comparison functions here.
+// ============================================================
+
 /* analysis.c - traversals, path comparison, reverse reachability, vulnerability
  * and risk queries, choke points and per-device explanations. */
 #include "sentinel/engine.h"
@@ -14,6 +24,8 @@ static Json *step_json(const Engine *e, int v, int parent) {
     return j;
 }
 
+// Runs BFS, DFS or Dijkstra from one device and lists the steps, so the UI
+// can animate the traversal.
 Json *cmd_traverse(Engine *e, const Json *a) {
     const char *algo = json_get_str(a, "algo", "bfs");
     int s = engine_require(e, json_get_str(a, "source", ""));
@@ -78,12 +90,18 @@ Json *cmd_traverse(Engine *e, const Json *a) {
     return r;
 }
 
+// ============================================================
+// ROUTE COMPARISON
+// ============================================================
+
 /* ========================================================= path comparison */
 typedef struct {
     int index;
     double probability;
 } Alternative;
 
+// Function: compare_alternatives (Comparison Function for qsort)
+// Purpose: Most probable route first; ties keep the order of discovery.
 static int compare_alternatives(const void *a, const void *b) {
     const Alternative *x = a, *y = b;
     if (x->probability != y->probability) return x->probability > y->probability ? -1 : 1;
@@ -100,6 +118,9 @@ static Json *route_json(Engine *e, IntVec path, const char *label, const char *a
     return j;
 }
 
+// Function: engine_compare_paths (Three Ideas of "Best" Route)
+// Purpose: BFS = fewest hops, Dijkstra = most probable, backtracking DFS =
+// highest total severity among all simple paths of up to 8 hops.
 Json *engine_compare_paths(Engine *e, int s, int t) {
     if (s == t) return engine_fail(e, "source and target must be different devices");
     Json *r = json_object();
@@ -177,18 +198,28 @@ Json *cmd_compare_paths(Engine *e, const Json *a) {
     return t < 0 ? NULL : engine_compare_paths(e, s, t);
 }
 
+// ============================================================
+// REVERSE REACHABILITY
+// ============================================================
+
 /* ==================================================== reverse reachability */
 typedef struct {
     int v;
     double cost;
 } Reacher;
 
+// Function: compare_reachers (Comparison Function for qsort)
+// Purpose: Easiest starting point first; ties are ordered by vertex id.
 static int compare_reachers(const void *a, const void *b) {
     const Reacher *x = a, *y = b;
     if (x->cost != y->cost) return x->cost < y->cost ? -1 : 1;
     return compare_ints(&x->v, &y->v);
 }
 
+// Function: engine_reachers (Who Can Reach the Target?)
+// Purpose: Every device from which t can be attacked.
+// Logic: One BFS and one Dijkstra from t on the TRANSPOSED graph, instead of
+// a search from every device. Paths are reversed again before display.
 Json *engine_reachers(Engine *e, int t) {
     Graph reversed = graph_transpose(&e->graph);
     BfsResult b = graph_bfs(&reversed, &t, 1);
@@ -292,6 +323,10 @@ static int key_x10(double value) {
     return value > 1000 ? 10000 : (int)lround(value * 10);
 }
 
+// AVL RANGE QUERY
+// Function: cmd_vulnerabilities (CVSS Filter)
+// Purpose: Weaknesses between two scores, from the severity index.
+// Logic: avl_range skips subtrees outside the band: O(log n + k).
 Json *cmd_vulnerabilities(Engine *e, const Json *a) {
     double min = json_get_num(a, "minCvss", 0), max = json_get_num(a, "maxCvss", 10);
     IntVec src = engine_compromised(e);
@@ -325,6 +360,13 @@ Json *cmd_vulnerabilities(Engine *e, const Json *a) {
     return r;
 }
 
+// ============================================================
+// ALGORITHM: CHOKE-POINT ANALYSIS (REMOVE AND RE-RUN BFS)
+// ============================================================
+// Finds the devices and connections whose removal protects the most.
+// Method: brute force. Remove each candidate in turn, run BFS again, count
+// what is still reachable, and rank the candidates with a min-heap.
+
 /* ============================================================ choke points */
 typedef struct {
     int reached, crown;
@@ -337,6 +379,12 @@ typedef struct {
     ReachCount base;
 } ChokeAnalysis;
 
+// Function: reach_without (BFS With One Vertex or Edge Removed)
+// Purpose: How many devices and crown jewels are still reachable?
+// Logic: Normal multi-source BFS that refuses to enter vertex blocked or to
+// use the edge edge_from -> edge_to; -1 means nothing is removed. The graph
+// itself is not changed.
+// Complexity: time O(V + E), space O(V).
 /* BFS ignoring one vertex and/or one edge: what would remain after a fix? */
 static ReachCount reach_without(const ChokeAnalysis *c, int blocked, int edge_from, int edge_to) {
     const Graph *g = &c->e->graph;
@@ -363,11 +411,17 @@ static ReachCount reach_without(const ChokeAnalysis *c, int blocked, int edge_fr
     return rc;
 }
 
+// Function: benefit_key (Priority of a Fix)
+// Purpose: Negative benefit, so the min-heap returns the BEST fix first. The
+// factor 1000 makes one crown jewel outweigh any number of devices here.
 /* Heap key of a fix: the most crown jewels cut first, then the most devices. */
 static double benefit_key(const ChokeAnalysis *c, ReachCount rc) {
     return -((c->base.crown - rc.crown) * 1000.0 + (c->base.reached - rc.reached));
 }
 
+// Function: choke_nodes (Best Devices to Isolate)
+// Purpose: One BFS per candidate device, then the top 6 from the heap.
+// Complexity: O(V * (V + E)).
 static Json *choke_nodes(const ChokeAnalysis *c) {
     const Engine *e = c->e;
     ReachCount *after = x_calloc((size_t)e->graph.bound, sizeof *after);
@@ -393,6 +447,9 @@ static Json *choke_nodes(const ChokeAnalysis *c) {
     return nodes;
 }
 
+// Function: choke_edges (Best Connections to Block)
+// Purpose: One BFS per connection, then the top 6 from the heap.
+// Complexity: O(E * (V + E)).
 static Json *choke_edges(const ChokeAnalysis *c) {
     const Engine *e = c->e;
     ReachCount *after = x_calloc((size_t)e->connection_count, sizeof *after);
@@ -429,6 +486,9 @@ static double expected_exposure(const ChokeAnalysis *c, const double *dist) {
     return sum;
 }
 
+// Function: choke_patches (Best Weaknesses to Patch)
+// Purpose: Same idea with Dijkstra: patch one weakness at a time, recompute
+// the edge costs and measure how much attack probability disappears.
 /* Try each patch in turn, re-run Dijkstra and rank by the exposure removed. */
 static Json *choke_patches(Engine *e, const ChokeAnalysis *c, double *base_exposure) {
     DijkstraResult before = graph_dijkstra(&e->graph, c->sources.data, c->sources.len);
@@ -519,6 +579,9 @@ static void push_risk(const void *key, int vid, void *ctx) {
     json_push(q->list, j);
 }
 
+// Function: risk_tree_json (Pre-Order Traversal of the AVL Tree)
+// Purpose: Copies the tree's shape, heights and balance factors for the UI.
+// Complexity: O(n).
 static Json *risk_tree_json(const AvlNode *n) {
     if (!n) return json_null();
     const RiskKey *k = (const void *)n->key;
@@ -532,6 +595,9 @@ static Json *risk_tree_json(const AvlNode *n) {
     return j;
 }
 
+// AVL RANGE QUERY
+// Function: cmd_risk_index (Devices in a Risk Band)
+// Purpose: Devices between two scores, highest first: O(log n + k).
 Json *cmd_risk_index(Engine *e, const Json *a) {
     RiskQuery q = {e, json_array()};
     /* "" sorts before every device id and "\x7f" after, so whole scores match. */

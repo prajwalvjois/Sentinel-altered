@@ -1,3 +1,12 @@
+// ============================================================
+// DSA USED IN THIS FILE
+//   hash lookup of every word of a question ...... find_devices
+//   Dijkstra from the internet ................... external_exposure
+//   BFS reachability per segment ................. segment_summary
+//   AVL in-order traversal, most dangerous first . cmd_overview
+//   doubly linked list walked backwards .......... cmd_overview
+// ============================================================
+
 /* report.c - the rule-based assistant, the incident report and the overview. */
 #include "sentinel/engine.h"
 
@@ -278,6 +287,8 @@ static Json *vulnerability_summary(const Engine *e, const Metrics *m) {
     return j;
 }
 
+// Dijkstra from the INTERNET vertex: criticality weighted by the probability
+// exp(-dist) of the best path to each device.
 /* Probability-weighted criticality reachable from the internet, 0..100. */
 static double external_exposure(Engine *e) {
     int internet = engine_resolve(e, "INTERNET");
@@ -351,12 +362,14 @@ Json *cmd_overview(Engine *e, const Json *a) {
         json_set_num(by_type, d->type, json_get_int(by_type, d->type, 0) + 1);
     }
     RiskSummary risks = {.e = e, .top = json_array()};
+    // In-order traversal: visits devices from highest to lowest risk.
     avl_inorder(&e->risk_tree, summarise_risk, &risks);
     Json *distribution = json_object();
     json_set_num(distribution, "Act", risks.act);
     json_set_num(distribution, "Attend", risks.attend);
     json_set_num(distribution, "Track", risks.track);
     Json *recent = json_array();
+    // Backward traversal of the doubly linked list, from tail through prev.
     for (const ListNode *n = e->timeline.tail; n && recent->len < 6; n = n->prev) { /* newest first */
         const TimelineEvent *ev = (const void *)n->value;
         Json *j = json_object();

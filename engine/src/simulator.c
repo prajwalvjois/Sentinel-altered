@@ -1,3 +1,11 @@
+// ============================================================
+// DATA STRUCTURES USED IN THIS FILE
+//   STACK (LinkedStack, linear.c): what-if undo history.
+//     intervene pushes an UndoRecord, cmd_undo pops it: last change first.
+//   AVL TREE (avl_tree.c): patching a weakness deletes its key from the
+//     severity index; undoing the patch inserts it again.
+// ============================================================
+
 /* simulator.c - the what-if simulator: apply an intervention, measure the
  * change, and undo it from a stack. */
 #include "sentinel/engine.h"
@@ -89,6 +97,8 @@ static bool apply_connection(Engine *e, const Json *a, UndoRecord *u) {
     return true;
 }
 
+// Uses the AVL tree: a patched weakness leaves the severity index
+// (avl_erase, O(log n)) and its record number is kept for the undo.
 static bool apply_patch(Engine *e, const Json *a, UndoRecord *u) {
     const char *vuln = json_get_str(a, "vuln", ""), *device = json_get_str(a, "device", "");
     int def, only = -1;
@@ -206,6 +216,10 @@ static bool (*const k_apply[])(Engine *, const Json *, UndoRecord *) = {
     [CHANGE_SET_CRITICALITY] = apply_criticality,
 };
 
+// STACK: PUSH
+// Function: intervene (Apply a Change)
+// Purpose: Applies one change and measures its effect.
+// Logic: u records how to reverse the change and is pushed on e->undo.
 static Json *intervene(Engine *e, ChangeKind kind, const Json *a) {
     UndoRecord u = {.kind = kind, .device = -1};
     Metrics before = engine_metrics(e);
@@ -247,6 +261,15 @@ Json *cmd_intervene(Engine *e, const Json *a) {
 Json *cmd_set_connection_enabled(Engine *e, const Json *a) {
     return intervene(e, json_get_bool(a, "enabled", true) ? CHANGE_ENABLE_CONNECTION : CHANGE_DISABLE_CONNECTION, a);
 }
+
+// ============================================================
+// STACK: POP (UNDO THE LAST CHANGE)
+// ============================================================
+// Function: cmd_undo
+// Purpose: Reverses the most recent what-if change.
+// Logic: Pops the newest UndoRecord and restores what it lists. LIFO order is
+// essential: later changes may depend on earlier ones.
+// Complexity: O(1) for the pop, plus restoring the listed items.
 
 /* ==================================================================== undo */
 Json *cmd_undo(Engine *e, const Json *a) {
@@ -309,6 +332,7 @@ Json *cmd_simulator(Engine *e, const Json *a) {
         json_set_num(j, "probabilityBaseline", baseline->type == JSON_NUMBER ? exp(-baseline->number) : 0.0);
         json_push(crown_list, j);
     }
+    // Stack traversal from top to bottom, without popping.
     for (const StackNode *n = e->undo.top; n; n = n->next) { /* most recent first */
         const UndoRecord *u = (const void *)n->value;
         Json *j = json_object();

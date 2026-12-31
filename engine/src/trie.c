@@ -1,10 +1,34 @@
+// ============================================================
+// DSA IN THIS FILE (search for the names in capitals)
+//   DATA STRUCTURE: TRIE (PREFIX TREE)
+//   TRIE OPERATION: INSERTION AND DELETION
+//   TRIE OPERATION: SEARCH, PREFIX COUNT AND AUTOCOMPLETE
+// Struct definitions: engine/include/sentinel/trie.h
+// L = length of the word or prefix.
+// ============================================================
+
 #include "sentinel/trie.h"
 
 #include <string.h>
 
+// ============================================================
+// DATA STRUCTURE: TRIE (PREFIX TREE)
+// ============================================================
+// Each edge is one character, so words with the same beginning share nodes:
+//     root -> d -> c -> 0 -> 1   (dc01)
+//                         -> 2   (dc02)
+// A node has an array of 41 child pointers, so following a character is O(1).
+// payloads holds the ids of the words ending at the node; pass_count is the
+// number of words that pass through it.
+// Used by: the search box (engine.c). Space: O(nodes x 41 pointers).
+
 /* ---------------------------------------------------------------- alphabet */
 static const char k_alphabet[TRIE_ALPHABET + 1] = "abcdefghijklmnopqrstuvwxyz0123456789.-_: ";
 
+// Function: trie_index (Character -> Child Slot)
+// Purpose: Maps a-z, 0-9 and . - _ : space to 0..40; upper case is treated
+// as lower case. -1 means the character is not supported.
+// Complexity: O(1).
 int trie_index(char c) {
     if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
     if (c >= 'a' && c <= 'z') return c - 'a';        /* 0..25 */
@@ -19,8 +43,14 @@ int trie_index(char c) {
     }
 }
 
+// Function: trie_char (Child Slot -> Character)
+// Purpose: The inverse of trie_index.
+// Complexity: O(1).
 char trie_char(int index) { return k_alphabet[index]; }
 
+// Function: trie_normalise (Clean a Word)
+// Purpose: New lower-case copy with unsupported characters removed.
+// Complexity: O(L).
 char *trie_normalise(const char *s) {
     char *out = x_malloc(strlen(s) + 1), *w = out;
     for (; *s; ++s) {
@@ -32,6 +62,9 @@ char *trie_normalise(const char *s) {
 }
 
 /* ------------------------------------------------------------------- nodes */
+// Function: destroy (Delete a Subtree)
+// Purpose: Frees all children first, then the node (post-order).
+// Complexity: O(41 x nodes freed).
 static void destroy(Trie *t, TrieNode *n) {
     if (!n) return;
     for (int i = 0; i < TRIE_ALPHABET; ++i) destroy(t, n->child[i]);
@@ -40,13 +73,23 @@ static void destroy(Trie *t, TrieNode *n) {
     --t->nodes;
 }
 
+// Function: trie_init (Create Trie)
+// Purpose: Allocates the root, which stands for the empty prefix.
+// Complexity: O(1).
 void trie_init(Trie *t) { *t = (Trie){.root = x_calloc(1, sizeof(TrieNode)), .nodes = 1}; }
 
+// Function: trie_free (Destroy Trie)
+// Purpose: Frees every node.
+// Complexity: O(41 x nodes).
 void trie_free(Trie *t) {
     destroy(t, t->root);
     *t = (Trie){0};
 }
 
+// Function: walk (Follow a Prefix)
+// Purpose: The node reached by a word, or NULL. Every search starts here.
+// Logic: One child pointer per character.
+// Complexity: O(L), however many words are stored.
 /* Follow an already normalised word. NULL if the path ends early; matched
  * receives how many characters were followed. */
 static TrieNode *walk(const Trie *t, const char *word, int *matched) {
@@ -60,6 +103,14 @@ static TrieNode *walk(const Trie *t, const char *word, int *matched) {
     return n;
 }
 
+// ============================================================
+// TRIE OPERATION: INSERTION AND DELETION
+// ============================================================
+// Function: trie_insert (Insert)
+// Purpose: Adds a word with a payload id; false if that pair exists.
+// Logic: Follows the word from the root, creating missing nodes and adding 1
+// to pass_count on the way, then stores the id at the last node.
+// Complexity: O(L), plus the ids already stored at that word.
 bool trie_insert(Trie *t, const char *raw, int payload) {
     char *word = trie_normalise(raw);
     /* Check for the pair first, so pass_count stays exact. */
@@ -84,6 +135,11 @@ bool trie_insert(Trie *t, const char *raw, int payload) {
     return insert;
 }
 
+// Function: erase_at (Recursive Delete)
+// Purpose: Removes the (word, payload) pair below node n.
+// Logic: Goes down to the end of the word and removes the id there. On the
+// way back pass_count drops by 1, and a child no word uses is freed.
+// Complexity: O(L), plus the ids stored at that word.
 static bool erase_at(Trie *t, TrieNode *n, const char *word, int payload) {
     bool removed = false;
     if (!*word) {
@@ -107,6 +163,9 @@ static bool erase_at(Trie *t, TrieNode *n, const char *word, int payload) {
     return removed;
 }
 
+// Function: trie_erase (Delete)
+// Purpose: Public delete; false if the pair was not stored.
+// Complexity: O(L), plus the ids stored at that word.
 bool trie_erase(Trie *t, const char *raw, int payload) {
     char *word = trie_normalise(raw);
     bool removed = *word && erase_at(t, t->root, word, payload);
@@ -115,7 +174,14 @@ bool trie_erase(Trie *t, const char *raw, int payload) {
     return removed;
 }
 
+// ============================================================
+// TRIE OPERATION: SEARCH, PREFIX COUNT AND AUTOCOMPLETE
+// ============================================================
+
 /* ----------------------------------------------------------------- queries */
+// Function: trie_contains (Exact Search)
+// Purpose: Is this whole word stored? The path must exist AND end a word.
+// Complexity: O(L).
 bool trie_contains(const Trie *t, const char *raw) {
     char *word = trie_normalise(raw);
     const TrieNode *n = walk(t, word, NULL);
@@ -123,6 +189,9 @@ bool trie_contains(const Trie *t, const char *raw) {
     return n && n->payloads.len > 0;
 }
 
+// Function: trie_count_prefix (Count by Prefix)
+// Purpose: How many entries start with the prefix: read from pass_count.
+// Complexity: O(L).
 int trie_count_prefix(const Trie *t, const char *raw) {
     char *prefix = trie_normalise(raw);
     const TrieNode *n = walk(t, prefix, NULL);
@@ -130,6 +199,9 @@ int trie_count_prefix(const Trie *t, const char *raw) {
     return n ? n->pass_count : 0;
 }
 
+// Function: trie_matched_length
+// Purpose: How many characters of the prefix exist as a path.
+// Complexity: O(L).
 int trie_matched_length(const Trie *t, const char *raw) {
     char *prefix = trie_normalise(raw);
     int matched;
@@ -138,6 +210,11 @@ int trie_matched_length(const Trie *t, const char *raw) {
     return matched;
 }
 
+// Function: collect (Depth-First Collection)
+// Purpose: Gathers the words below a node, in alphabet order.
+// Logic: Pre-order DFS. Adds a character to word before going down and
+// removes it afterwards (backtracking). Stops at the limit.
+// Complexity: O(41 x nodes explored), plus copying the words found.
 static void collect(const TrieNode *n, StrBuf *word, int limit, TrieMatches *out, int *visited) {
     if (out->len >= limit) return;
     ++*visited;
@@ -157,6 +234,10 @@ static void collect(const TrieNode *n, StrBuf *word, int limit, TrieMatches *out
     }
 }
 
+// Function: trie_autocomplete (Autocomplete)
+// Purpose: Up to limit words that start with the prefix.
+// Logic: walk() to the prefix node, then collect() the words below it.
+// Complexity: O(L + nodes explored), stopping at the limit.
 TrieMatches trie_autocomplete(const Trie *t, const char *raw, int limit, int *visited) {
     TrieMatches out = {0};
     char *prefix = trie_normalise(raw);
@@ -176,6 +257,8 @@ TrieMatches trie_autocomplete(const Trie *t, const char *raw, int limit, int *vi
     return out;
 }
 
+// Function: trie_matches_free
+// Purpose: Frees the words returned by trie_autocomplete.
 void trie_matches_free(TrieMatches *m) {
     for (int i = 0; i < m->len; ++i) x_free(m->data[i].word);
     x_free(m->data);

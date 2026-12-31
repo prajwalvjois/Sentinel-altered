@@ -1,3 +1,12 @@
+// ============================================================
+// DSA IN THIS FILE (search for the names in capitals)
+//   DATA STRUCTURE: DYNAMIC ARRAY (IntVec)
+//   DATA STRUCTURE: GROWABLE STRING BUFFER (StrBuf)
+//   ALGORITHM: SPLITMIX64 PSEUDO-RANDOM GENERATOR
+// Also: checked memory allocation, used by every data structure.
+// Struct definitions: engine/include/sentinel/util.h
+// ============================================================
+
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L /* clock_gettime */
 #endif
@@ -14,6 +23,13 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #endif
+
+// ============================================================
+// MEMORY ALLOCATION HELPERS
+// ============================================================
+// x_malloc / x_calloc / x_realloc never return NULL: running out of memory
+// ends the program. g_live_blocks counts blocks not yet freed, which is how
+// the tests prove that no data structure leaks memory.
 
 /* ------------------------------------------------------------- allocation */
 static long g_live_blocks = 0;
@@ -56,7 +72,18 @@ void x_free(void *p) {
 
 long x_live_blocks(void) { return g_live_blocks; }
 
+// ============================================================
+// DATA STRUCTURE: DYNAMIC ARRAY (IntVec)
+// ============================================================
+// Array that grows as needed: len elements used out of cap allocated.
+// Used for visit orders, paths and id lists. Space: O(n).
+
 /* ------------------------------------------------------------------ IntVec */
+// Function: iv_push (Append)
+// Purpose: Adds x at the end.
+// Logic: When full, the capacity doubles (8, 16, 32 ...). The copies then add
+// up to less than 2n over n pushes, so one push is O(1) on average.
+// Complexity: O(1) amortised, O(n) when it grows.
 void iv_push(IntVec *v, int x) {
     if (v->len == v->cap) {
         v->cap = v->cap ? v->cap * 2 : 8;
@@ -65,12 +92,19 @@ void iv_push(IntVec *v, int x) {
     v->data[v->len++] = x;
 }
 
+// Function: iv_contains (Linear Search)
+// Purpose: Is x in the array?
+// Complexity: O(n).
 bool iv_contains(const IntVec *v, int x) {
     for (int i = 0; i < v->len; ++i)
         if (v->data[i] == x) return true;
     return false;
 }
 
+// Function: iv_reverse (Reverse in Place)
+// Purpose: Reverses the order, for example of a path built backwards.
+// Logic: Two indices move towards the middle, swapping as they go.
+// Complexity: O(n) time, O(1) extra space.
 void iv_reverse(IntVec *v) {
     for (int i = 0, j = v->len - 1; i < j; ++i, --j) {
         int t = v->data[i];
@@ -79,6 +113,9 @@ void iv_reverse(IntVec *v) {
     }
 }
 
+// Function: iv_copy (Deep Copy)
+// Purpose: New array with the same elements and its own memory.
+// Complexity: O(n).
 IntVec iv_copy(const IntVec *v) {
     IntVec c = {0};
     if (v->len) {
@@ -89,12 +126,23 @@ IntVec iv_copy(const IntVec *v) {
     return c;
 }
 
+// Function: iv_free (Destroy)
+// Purpose: Frees the memory and resets the array to empty.
 void iv_free(IntVec *v) {
     x_free(v->data);
     *v = (IntVec){0};
 }
 
+// ============================================================
+// DATA STRUCTURE: GROWABLE STRING BUFFER (StrBuf)
+// ============================================================
+// The dynamic-array idea applied to text: capacity doubles and the data
+// always ends with '\0', so it can be used as a normal C string.
+
 /* ------------------------------------------------------------------ StrBuf */
+// Function: sb_reserve (Grow)
+// Purpose: Makes room for extra more characters plus the '\0'.
+// Complexity: O(1) amortised per character.
 static void sb_reserve(StrBuf *b, size_t extra) {
     size_t need = b->len + extra + 1;
     if (need <= b->cap) return;
@@ -104,6 +152,9 @@ static void sb_reserve(StrBuf *b, size_t extra) {
     b->cap = cap;
 }
 
+// Function: sb_write (Append Characters)
+// Purpose: Appends n characters and ends the string again.
+// Complexity: O(n) amortised.
 void sb_write(StrBuf *b, const char *s, size_t n) {
     sb_reserve(b, n);
     if (n) memcpy(b->data + b->len, s, n);
@@ -137,7 +188,17 @@ void sb_free(StrBuf *b) {
     *b = (StrBuf){0};
 }
 
+// ============================================================
+// ALGORITHM: SPLITMIX64 PSEUDO-RANDOM GENERATOR
+// ============================================================
+
 /* -------------------------------------------------------------- SplitMix64 */
+// Function: rng_next (Next 64-Bit Number)
+// Purpose: Repeatable random numbers: the same seed gives the same network
+// on every computer.
+// Logic: Adds a fixed odd constant to the state, then mixes the bits with
+// shifts, XORs and multiplications.
+// Complexity: O(1).
 uint64_t rng_next(SplitMix64 *r) {
     uint64_t z = (r->state += 0x9E3779B97F4A7C15ull);
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
@@ -145,7 +206,12 @@ uint64_t rng_next(SplitMix64 *r) {
     return z ^ (z >> 31);
 }
 
+// Function: rng_range (Random Integer)
+// Purpose: Integer from lo to hi, both included.
 int rng_range(SplitMix64 *r, int lo, int hi) { return lo + (int)(rng_next(r) % (uint64_t)(hi - lo + 1)); }
+
+// Function: rng_unit (Random Fraction)
+// Purpose: Number in [0, 1), made from the top 53 bits.
 double rng_unit(SplitMix64 *r) { return (double)(rng_next(r) >> 11) / 9007199254740992.0; }
 
 /* -------------------------------------------------------------------- misc */

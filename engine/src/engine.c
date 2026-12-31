@@ -1,3 +1,16 @@
+// ============================================================
+// DATA STRUCTURES USED IN THIS FILE (search for the names in capitals)
+//   AVL TREE KEYS ............ compare_risk, compare_severity
+//   HASH TABLE + TRIE INDEXES  index_device, unindex_device, engine_resolve
+//   GRAPH EDGE WEIGHTS ....... recompute_edge, engine_recompute_edges
+//   REPEATED BFS ............. engine_downstream
+//   AVL RE-KEYING ............ engine_refresh_risk
+//   DOUBLY LINKED LIST ....... engine_record, cmd_events
+//   TRIE AUTOCOMPLETE ........ cmd_search
+// The structures themselves are implemented in graph.c, linear.c,
+// min_heap.c, hash_table.c, avl_tree.c and trie.c.
+// ============================================================
+
 /* engine.c - state, indexes, topology editing, scoring and the command table. */
 #include "sentinel/engine.h"
 
@@ -19,12 +32,20 @@ void *engine_fail(Engine *e, const char *fmt, ...) {
 }
 
 /* =============================================================== lifecycle */
+// ============================================================
+// AVL TREE KEYS
+// ============================================================
+// Function: compare_risk (AVL Ordering of Devices)
+// Purpose: Higher score first, then device id. The in-order traversal of
+// risk_tree therefore lists the most dangerous device first.
 static int compare_risk(const void *a, const void *b) {
     const RiskKey *x = a, *y = b;
     if (x->score_x10 != y->score_x10) return x->score_x10 > y->score_x10 ? -1 : 1;
     return strcmp(x->id, y->id);
 }
 
+// Function: compare_severity (AVL Ordering of Weaknesses)
+// Purpose: Higher CVSS first, then record id, so equal scores stay unique.
 static int compare_severity(const void *a, const void *b) {
     const SeverityKey *x = a, *y = b;
     if (x->cvss_x10 != y->cvss_x10) return x->cvss_x10 > y->cvss_x10 ? -1 : 1;
@@ -48,6 +69,8 @@ void device_free_strings(Device *d) {
     iv_free(&d->vulns);
 }
 
+// Memory: empties the undo stack and the timeline list, then frees both AVL
+// trees, the trie, the hash tables, the record arrays and the graph.
 /* Frees the network and its indexes, but not the lab or the error message. */
 static void state_free(Engine *e) {
     UndoRecord u;
@@ -111,6 +134,12 @@ void engine_free(Engine *e) {
     *e = (Engine){0};
 }
 
+// ============================================================
+// HASH TABLE + TRIE INDEXES
+// ============================================================
+// One device is stored under several keys:
+//   id, hostname -> ChainedTable, IP address -> OpenTable, all -> Trie
+
 /* ================================================================ indexing */
 void engine_add_search(Engine *e, const char *kind, const char *label, int device, int vuln) {
     ENSURE_ROOM(e->search, e->search_count, e->search_cap);
@@ -118,6 +147,8 @@ void engine_add_search(Engine *e, const char *kind, const char *label, int devic
     trie_insert(&e->trie, label, e->search_count++);
 }
 
+// Function: index_device (Insert into Every Index)
+// Purpose: Makes a device findable by id, hostname, IP address and prefix.
 static void index_device(Engine *e, const Device *d) {
     chained_insert(&e->id_index, d->id, d->vid);
     if (*d->hostname) chained_insert(&e->host_index, d->hostname, d->vid);
@@ -128,6 +159,9 @@ static void index_device(Engine *e, const Device *d) {
     if (*d->name) engine_add_search(e, "name", d->name, d->vid, -1);
 }
 
+// Function: unindex_device (Delete from Every Index)
+// Purpose: Undoes index_device; the search array is scanned linearly for the
+// trie entries of this device.
 static void unindex_device(Engine *e, const Device *d) {
     chained_erase(&e->id_index, d->id);
     chained_erase(&e->host_index, d->hostname);
@@ -140,6 +174,10 @@ static void unindex_device(Engine *e, const Device *d) {
     }
 }
 
+// Function: engine_resolve (Hash Lookup)
+// Purpose: Converts an id, IP address or hostname to a graph vertex.
+// Logic: Tries the three hash tables in turn, then the id in upper case.
+// Complexity: O(1) average.
 int engine_resolve(Engine *e, const char *key) {
     int v = -1;
     if (chained_find(&e->id_index, key, &v) && graph_alive(&e->graph, v)) return v;
@@ -187,6 +225,10 @@ SeverityKey severity_key(const Engine *e, int record) {
     return (SeverityKey){(int)lround(k_catalogue[e->vulns[record].def].cvss * 10), record};
 }
 
+// ============================================================
+// GRAPH EDGE WEIGHTS
+// ============================================================
+
 /* ============================================================ edge weights
  * p(u -> v) = base_p(protocol)
  *   raised by the worst open vulnerability on v reachable over that protocol:
@@ -213,6 +255,10 @@ static void recompute_edge(const Engine *e, Connection *c) {
     c->cost = cost_of(c->p);
 }
 
+// Function: engine_recompute_edges (Refresh the Graph)
+// Purpose: After a change, copies new costs and enabled flags to the edges.
+// Logic: A blocked connection stays in the adjacency list but is disabled, so
+// BFS, DFS and Dijkstra skip it and undo can enable it again.
 void engine_recompute_edges(Engine *e) {
     for (int i = 0; i < e->connection_count; ++i) {
         Connection *c = &e->connections[i];
@@ -301,6 +347,14 @@ double engine_max_cvss(const Engine *e, int vid, bool *kev) {
     return worst;
 }
 
+// ============================================================
+// REPEATED BFS
+// ============================================================
+// Function: engine_downstream (Reachable Count for Every Vertex)
+// Purpose: out[v] = how many other devices can be reached from v.
+// Logic: Runs BFS from each vertex; the size of the visit order minus the
+// vertex itself is the count.
+// Complexity: O(V * (V + E)).
 /* One BFS per device: O(V * (V + E)), about 50 * 200 steps here. */
 int *engine_downstream(const Engine *e) {
     int *out = x_calloc((size_t)e->graph.bound, sizeof *out);
@@ -329,6 +383,15 @@ RiskBreakdown engine_risk(const Engine *e, int vid, const double *dist, const in
     return r;
 }
 
+// ============================================================
+// AVL RE-KEYING
+// ============================================================
+// Function: engine_refresh_risk (Update Keys in the AVL Tree)
+// Purpose: Keeps the risk index sorted after the network changed.
+// Logic: A key must not be edited inside the tree, because that would break
+// the BST order. A changed device is deleted and inserted with its new key.
+// Complexity: O(log n) per changed device, plus one Dijkstra and one BFS per
+// vertex for the new scores.
 /* Recompute every risk score and move devices whose score changed: erase the
  * old key from the AVL index, insert the new one. */
 void engine_refresh_risk(Engine *e, RotationLog *log) {
@@ -352,7 +415,15 @@ void engine_refresh_risk(Engine *e, RotationLog *log) {
     iv_free(&sources);
 }
 
+// ============================================================
+// DOUBLY LINKED LIST: INVESTIGATION TIMELINE
+// ============================================================
+
 /* ================================================================ timeline */
+// Function: engine_record (Append an Event)
+// Purpose: Adds an event at the tail; once TIMELINE_LIMIT is passed, the
+// oldest event is removed from the head.
+// Complexity: O(1).
 void engine_record(Engine *e, const char *kind, char *title, char *detail, Json *data) {
     TimelineEvent ev = {++e->event_seq, (long long)((now_micros() - e->started) / 1000), kind,
                         title, detail, data ? data : json_null()};
@@ -360,6 +431,9 @@ void engine_record(Engine *e, const char *kind, char *title, char *detail, Json 
     if (e->timeline.size > TIMELINE_LIMIT && list_pop_front(&e->timeline, &ev)) event_free(&ev);
 }
 
+// Function: cmd_events (Forward Traversal)
+// Purpose: Lists the events from head to tail, following next.
+// Complexity: O(n).
 Json *cmd_events(Engine *e, const Json *a) {
     (void)a;
     Json *list = json_array();
@@ -637,6 +711,9 @@ static bool already_listed(const Json *list, const SearchEntry *s) {
     return false;
 }
 
+// TRIE AUTOCOMPLETE
+// Function: cmd_search (Search Box)
+// Purpose: Suggestions for a prefix from the trie, without repeats.
 static Json *cmd_search(Engine *e, const Json *a) {
     const char *prefix = json_get_str(a, "prefix", "");
     int limit = json_get_int(a, "limit", 8), visited;

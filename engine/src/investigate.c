@@ -1,3 +1,16 @@
+// ============================================================
+// ALGORITHMS USED IN THIS FILE, in the order the pipeline runs them
+//   1 hash lookup ........... step_lookup
+//   2 BFS ................... step_bfs
+//   3 DFS + cycle detection . step_dfs
+//   4 Dijkstra, backtracking  step_paths, path_census
+//   5 min-heap (push / pop) . step_device_queue
+//   6 heapify in O(n) ....... step_vuln_queue
+//   7 AVL re-key + top-k .... step_risk_index
+// The implementations are in graph.c, min_heap.c, hash_table.c, avl_tree.c.
+// Sorting uses the C library's qsort with the comparison functions here.
+// ============================================================
+
 /* investigate.c - the investigation pipeline: hash lookup, BFS, DFS, Dijkstra,
  * priority queues, AVL re-index, classification and the written explanation. */
 #include "sentinel/engine.h"
@@ -48,6 +61,9 @@ Json *path_json(Engine *e, const IntVec *path) {
 }
 
 /* ================================================================= metrics */
+// Function: path_census (Backtracking DFS)
+// Purpose: Counts the simple paths from all sources to one target.
+// Logic: Calls graph_paths with store_limit 0: count only, store nothing.
 /* Simple paths of up to PATH_HOP_LIMIT hops from any source to target. */
 static long long path_census(const Engine *e, const IntVec *sources, int target, bool *truncated) {
     long long total = 0;
@@ -60,6 +76,9 @@ static long long path_census(const Engine *e, const IntVec *sources, int target,
     return total;
 }
 
+// Function: engine_metrics (BFS + Dijkstra Summary)
+// Purpose: The headline numbers. BFS says what is reachable, Dijkstra how
+// likely it is, and the path census how many routes lead to crown jewels.
 Metrics engine_metrics(Engine *e) {
     Metrics m = {.best_cost = COST_INF};
     IntVec src = engine_compromised(e);
@@ -194,6 +213,8 @@ typedef struct {
     double cost;
 } Target;
 
+// Function: compare_targets (Comparison Function for qsort)
+// Purpose: Cheapest path first; equal costs are ordered by vertex id.
 static int compare_targets(const void *a, const void *b) {
     const Target *x = a, *y = b;
     if (x->cost != y->cost) return x->cost < y->cost ? -1 : 1;
@@ -272,6 +293,8 @@ static void step_dfs(Investigation *inv) {
     dfs_free(&d);
 }
 
+// Uses Dijkstra's result: graph_path_to rebuilds each route from parent[],
+// and qsort (C library) puts the most probable target first.
 /* Step 4: Dijkstra gives the most probable path to every crown jewel, cheapest
  * first. Fills *best with the first one; returns false if none is reachable. */
 static bool step_paths(Investigation *inv, Target *best) {
@@ -340,6 +363,9 @@ static Json *heap_step(const Engine *e, MinHeap *h, const char *op, int v, doubl
     return j;
 }
 
+// Uses the indexed min-heap as a priority queue. The key is 100 - risk, so
+// the smallest key is the highest risk and extract-min gives the next device
+// to investigate. O(log n) per insert and per extraction.
 /* Steps 5 and 6: rank reachable devices by risk with the min-heap. */
 static void step_device_queue(Investigation *inv) {
     Engine *e = inv->e;
@@ -382,6 +408,8 @@ static void step_device_queue(Investigation *inv) {
     x_free(down);
 }
 
+// Uses heap_build (O(n)) instead of n separate inserts (O(n log n)), because
+// all keys are known in advance.
 /* Weaknesses on reachable devices, all keys built at once with Floyd's O(n)
  * heapify, then the ten most urgent extracted. */
 static void step_vuln_queue(Investigation *inv) {
@@ -441,6 +469,8 @@ static void push_top_risk(const void *key, int vid, void *ctx) {
     json_push(top->list, j);
 }
 
+// Uses the AVL tree: changed scores are re-keyed, with the rotations logged,
+// and avl_first_k reads the 8 highest risks in O(log n + k).
 /* Step 7: re-key the AVL risk index, recording its rotations. */
 static void step_risk_index(Investigation *inv) {
     Engine *e = inv->e;

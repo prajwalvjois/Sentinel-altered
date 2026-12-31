@@ -1,3 +1,12 @@
+// ============================================================
+// DSA IN THIS FILE (search for the names in capitals)
+//   DATA STRUCTURE: JSON VALUE TREE (N-ARY TREE)
+//   ALGORITHM: BINARY SEARCH (SORTED KEYS)
+//   ALGORITHM: RECURSIVE-DESCENT PARSING
+// Struct definition: engine/include/sentinel/json.h
+// This is supporting code: it carries the engine's results to the web UI.
+// ============================================================
+
 #include "sentinel/json.h"
 
 #include <limits.h>
@@ -9,6 +18,12 @@
 #define MAX_DEPTH 200 /* nesting limit, so hostile input cannot exhaust the stack */
 
 static const Json k_null = {.type = JSON_NULL};
+
+// ============================================================
+// DATA STRUCTURE: JSON VALUE TREE (N-ARY TREE)
+// ============================================================
+// Every value is a node. Arrays and objects own a dynamic array items[] of
+// child nodes; an object also has keys[], sorted and parallel to items[].
 
 /* ------------------------------------------------------------ construction */
 static Json *make(JsonType type) {
@@ -50,6 +65,9 @@ Json *json_strf(const char *fmt, ...) {
     return j;
 }
 
+// Function: json_clone (Copy a Tree)
+// Purpose: Deep copy: the node first, then each child recursively.
+// Complexity: O(size of the tree).
 Json *json_clone(const Json *j) {
     Json *c = make(j->type);
     c->boolean = j->boolean;
@@ -67,6 +85,9 @@ Json *json_clone(const Json *j) {
     return c;
 }
 
+// Function: json_free (Delete a Tree)
+// Purpose: Frees all children before the node (post-order).
+// Complexity: O(size of the tree).
 void json_free(Json *j) {
     if (!j) return;
     for (int i = 0; i < j->len; ++i) {
@@ -79,6 +100,9 @@ void json_free(Json *j) {
     x_free(j);
 }
 
+// Function: reserve_one (Grow the Child Array)
+// Purpose: Room for one more child, by doubling the capacity.
+// Complexity: O(1) amortised.
 static void reserve_one(Json *j) {
     if (j->len < j->cap) return;
     j->cap = j->cap ? j->cap * 2 : 4;
@@ -86,11 +110,22 @@ static void reserve_one(Json *j) {
     if (j->type == JSON_OBJECT) j->keys = x_realloc(j->keys, (size_t)j->cap * sizeof *j->keys);
 }
 
+// Function: json_push (Append a Child)
+// Purpose: Adds a value at the end of an array node.
+// Complexity: O(1) amortised.
 void json_push(Json *array, Json *value) {
     reserve_one(array);
     array->items[array->len++] = value;
 }
 
+// ============================================================
+// ALGORITHM: BINARY SEARCH (SORTED KEYS)
+// ============================================================
+// Function: find_key (Binary Search)
+// Purpose: Position of key in an object, or where it should be inserted.
+// Logic: The answer is always in [lo, hi). Each comparison with the middle
+// key discards half of the range.
+// Complexity: O(log n) key comparisons for n keys.
 /* Binary search over the sorted keys. Returns the index, or where to insert. */
 static int find_key(const Json *object, const char *key, bool *found) {
     int lo = 0, hi = object->len;
@@ -108,6 +143,11 @@ static int find_key(const Json *object, const char *key, bool *found) {
     return lo;
 }
 
+// Function: json_set (Insert into a Sorted Array)
+// Purpose: Sets key = value in an object, replacing an old value.
+// Logic: Binary search finds the position; memmove shifts the later keys one
+// place to the right, so keys[] stays sorted.
+// Complexity: O(log n) to search + O(n) to shift.
 void json_set(Json *object, const char *key, Json *value) {
     bool found;
     int i = find_key(object, key, &found);
@@ -130,6 +170,9 @@ void json_set_str(Json *o, const char *key, const char *s) { json_set(o, key, js
 void json_set_bool(Json *o, const char *key, bool b) { json_set(o, key, json_bool(b)); }
 
 /* ------------------------------------------------------------------- reads */
+// Function: json_get (Search)
+// Purpose: Value stored under key, or a JSON null. Uses find_key.
+// Complexity: O(log n) key comparisons.
 const Json *json_get(const Json *object, const char *key) {
     if (!object || object->type != JSON_OBJECT) return &k_null;
     bool found;
@@ -204,6 +247,9 @@ static void write_number(double n, StrBuf *out) {
     else sb_printf(out, "%.6g", n);
 }
 
+// Function: json_write (Pre-Order Traversal)
+// Purpose: Writes the tree as JSON text, recursing into every child.
+// Complexity: O(size of the output).
 void json_write(const Json *j, StrBuf *out) {
     switch (j->type) {
         case JSON_NULL: sb_puts(out, "null"); break;
@@ -233,6 +279,15 @@ char *json_dump(const Json *j) {
     json_write(j, &b);
     return b.data;
 }
+
+// ============================================================
+// ALGORITHM: RECURSIVE-DESCENT PARSING
+// ============================================================
+// One function per grammar rule. parse_value looks at the next character and
+// calls parse_object, parse_array, parse_string or parse_number; the first
+// two call parse_value again for their children.
+// Complexity: about O(length of the text); each object key also costs one
+// sorted insertion (json_set).
 
 /* ------------------------------------------------------------------ parser
  * Recursive descent. Each function returns NULL on error, after recording the

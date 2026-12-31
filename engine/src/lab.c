@@ -1,3 +1,16 @@
+// ============================================================
+// DATA STRUCTURES DEMONSTRATED IN THIS FILE
+//   hash tables ............. hash_operation (both strategies side by side)
+//   AVL tree ................ avl_operation
+//   indexed min-heap ........ heap_operation
+//   trie .................... trie_operation
+//   list vs matrix .......... cmd_lab_matrix (BFS on both, Floyd-Warshall)
+//   benchmarks .............. bench_hash, bench_heap, bench_ordered,
+//                             bench_prefix, bench_bfs
+// The implementations are in the structure files; this file only calls them.
+// qsort and bsearch are the C library's, used here for comparison.
+// ============================================================
+
 /* lab.c - the DSA Laboratory: isolated sandboxes for each structure, the
  * adjacency list vs matrix comparison, and benchmarks against plain
  * C-library approaches (qsort, bsearch, linear scan). */
@@ -95,6 +108,7 @@ static void hash_stats(Json *j, const HashStats *s, size_t size, size_t cap, dou
     json_set_num(j, "resizes", (double)s->resizes);
 }
 
+// Traversal of a ChainedTable: every bucket, then its linked list.
 static Json *chained_view(const ChainedTable *t) {
     Json *buckets = json_array();
     for (size_t i = 0; i < t->cap; ++i) {
@@ -109,6 +123,7 @@ static Json *chained_view(const ChainedTable *t) {
     return j;
 }
 
+// Traversal of an OpenTable: every slot, including tombstones.
 static Json *open_view(const OpenTable *t) {
     Json *slots = json_array();
     for (size_t i = 0; i < t->cap; ++i) {
@@ -165,6 +180,7 @@ static void push_int_key(const void *key, int value, void *ctx) {
     json_push(ctx, json_num(*(const int *)key));
 }
 
+// Pre-order traversal of the AVL tree: node, left subtree, right subtree.
 static Json *int_tree_json(const AvlNode *n) {
     if (!n) return json_null();
     Json *j = json_object();
@@ -196,6 +212,7 @@ static bool avl_operation(Engine *e, const Json *a, const char *op, Json *last) 
         json_set_bool(last, "found", depth > 0);
         json_set_num(last, "visited", abs(depth));
         Json *path = json_array();
+        // Search path: smaller keys go left, larger keys go right.
         for (const AvlNode *n = t->root; n;) {
             json_push(path, json_num(int_key(n)));
             if (key == int_key(n)) break;
@@ -353,6 +370,7 @@ Json *cmd_lab_heap(Engine *e, const Json *a) {
 }
 
 /* ==================================================================== trie */
+// Depth-first traversal of the trie, one recursive call per child.
 static Json *trie_tree_json(const TrieNode *n, char ch) {
     Json *children = json_array();
     for (int i = 0; i < TRIE_ALPHABET; ++i)
@@ -459,6 +477,8 @@ static Json *entry_matrix(const Engine *e, const AdjacencyMatrix *m, const doubl
     return j;
 }
 
+// Adjacency list vs adjacency matrix: memory used, and the work and time of
+// the same BFS on each. Then Floyd-Warshall for all pairs of devices.
 Json *cmd_lab_matrix(Engine *e, const Json *a) {
     (void)a;
     const Graph *g = &e->graph;
@@ -555,6 +575,7 @@ static int compare_doubles(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
+// Benchmark: both hash tables against qsort + bsearch on a sorted array.
 static void bench_hash(Bench *b, const BenchKey *keys) {
     const char *group = "Hash table";
     int n = b->n, out = 0;
@@ -596,6 +617,8 @@ static void bench_hash(Bench *b, const BenchKey *keys) {
     x_free(sorted);
 }
 
+// Benchmark: n pushes and n pops on the min-heap (which amounts to a heap
+// sort) against qsort.
 static void bench_heap(Bench *b, const double *nums) {
     const char *group = "Priority queue";
     MinHeap heap;
@@ -618,6 +641,7 @@ static void bench_heap(Bench *b, const double *nums) {
     x_free(sorted);
 }
 
+// Benchmark: AVL tree against qsort + bsearch on a sorted array.
 static void bench_ordered(Bench *b, const double *nums) {
     const char *group = "Ordered index";
     int n = b->n;
@@ -642,6 +666,7 @@ static void bench_ordered(Bench *b, const double *nums) {
     x_free(sorted);
 }
 
+// Benchmark: trie autocomplete against a linear scan of every key.
 static void bench_prefix(Bench *b, const BenchKey *keys) {
     enum { QUERIES = 2000, PREFIX = 8 };
     const char *group = "Prefix search";
